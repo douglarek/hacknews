@@ -1,0 +1,394 @@
+package app
+
+import (
+	"strings"
+
+	"github.com/douglarek/hacknews/internal/hn"
+	"github.com/douglarek/hacknews/internal/hnhtml"
+	"github.com/douglarek/hacknews/internal/locales"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+var (
+	replyToggleStyle = s.Of(
+		softButtonStyle,
+		s.Padding(7, 10),
+		s.MinHeight(38),
+		s.Radius(10),
+		s.FontSize(13),
+	)
+	inlineMoreStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Width(s.Fill),
+		s.Align(s.Center),
+		s.Justify(s.Start),
+		s.Gap(6),
+		s.Padding(8, 0),
+		s.MinHeight(42),
+		s.Background(s.Palette.Background),
+		s.TextColor(brand),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+	)
+	rootMoreStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Width(s.Fill),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(7),
+		s.Padding(20, 16),
+		s.MinHeight(56),
+		s.Background(s.Palette.Background),
+		s.TextColor(brand),
+		s.BorderWidth(1, 0, 0, 0),
+		s.BorderColor(s.Palette.Border),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+	)
+	inlineCodeRunStyle = s.Of(
+		s.Font("monospace"),
+		s.FontSize(13.5),
+		s.Background(s.Palette.Surface),
+		s.Padding(1, 4),
+		s.Radius(4),
+		// A long identifier in a sentence wraps instead of pushing the
+		// paragraph past the edge; ordinary prose keeps its word breaks.
+		s.BreakAll(true),
+	)
+	tagText = s.Of(
+		s.FontSize(10),
+		s.FontWeight(s.Semibold),
+		s.Padding(1, 5),
+		s.Radius(5),
+		s.NoWrap(true),
+	)
+)
+
+// commentRow makes one row of the discussion. Rails show how deep the
+// comment sits; beyond commentRailDepth the rails stay put and a level tag
+// names the depth, so the text never narrows to a strip.
+func (d *storyDetail) commentRow(n *commentNode) {
+	attrs := []s.Attr{
+		s.Width(s.Fill),
+		s.Align(s.Stretch),
+		s.Background(s.Palette.Background),
+	}
+	if n.depth == 0 {
+		attrs = append(attrs, s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border))
+	}
+	ui.Row().Style(attrs...).Children(func() {
+		commentRails(n.depth)
+		left := float32(8)
+		if n.depth == 0 {
+			left = 16
+		}
+		ui.Column().Style(
+			s.Grow(1),
+			s.Gap(5),
+			s.Padding(12, 16, 11, left),
+		).Children(func() {
+			// A row asks for its item the first time it mounts. The list
+			// only mounts rows near the viewport, so reading down a thread
+			// fetches branches in the order they are reached.
+			ui.Effect(func() {
+				if n.status.Get() == commentLoading {
+					d.store.want(n)
+				}
+			})
+			ui.Show(func() bool { return n.status.Get() == commentReady }, func() {
+				d.commentLoaded(n)
+			}, func() {
+				ui.Show(func() bool { return n.status.Get() == commentFailed }, func() {
+					d.commentFailed(n)
+				}, func() {
+					commentSkeleton()
+				})
+			})
+		})
+	})
+}
+
+func commentRails(depth int) {
+	levels := min(depth, commentRailDepth)
+	for level := range levels {
+		color := s.Palette.BorderStrong.Alpha(0.45)
+		if level == 0 {
+			color = brand.Alpha(0.5)
+		}
+		ui.Box().Style(
+			s.Width(12),
+			s.NoShrink(true),
+			s.BorderWidth(0, 0, 0, 1),
+			s.BorderColor(color),
+		)
+	}
+}
+
+func (d *storyDetail) commentLoaded(n *commentNode) {
+	d.commentHeader(n)
+	ui.Show(func() bool { return n.collapsed.Get() }, func() {
+		ui.Text(collapsedSummary(n)).Style(metaText, s.Italic(true), s.LineHeight(1.35))
+	}, func() {
+		d.commentBody(n)
+		if len(n.item.Kids) > 0 {
+			ui.Show(func() bool { return !n.expanded.Get() }, func() {
+				count := len(n.item.Kids)
+				label := locales.CommentShowReplies(count)
+				btn := softAction(label, iconChevronDown, func() { d.store.expandReplies(n) })
+				btn.Style(replyToggleStyle, s.AlignSelf(s.Start))
+			})
+		}
+	})
+}
+
+func (d *storyDetail) commentHeader(n *commentNode) {
+	c := ui.Current()
+	author := commentAuthor(n.item)
+	age := relativeAge(n.item.Time, c.Now(), c.Locale())
+
+	header := ui.Row().Style(
+		s.Width(s.Fill),
+		s.Align(s.Center),
+		s.Gap(6),
+		s.MinHeight(32),
+	).Children(func() {
+		authorStyle := s.Of(commentAuthorText, s.TextColor(s.Palette.Text))
+		if !commentHasAuthor(n.item) {
+			authorStyle = s.Of(commentAuthorText, s.TextColor(s.Palette.TextMuted), s.Italic(true))
+		}
+		ui.Text(author).Style(authorStyle)
+		if age != "" {
+			ui.Text("·").Style(metaText)
+			ui.Text(age).Style(metaText, s.NoWrap(true))
+		}
+		if commentHasAuthor(n.item) && n.item.By == d.story.By {
+			ui.Text(locales.CommentOp()).Style(tagText, s.TextColor(brand), s.Background(brandWash))
+		}
+		if n.depth > commentRailDepth {
+			ui.Text(locales.CommentLevel(n.depth+1)).Style(tagText, s.TextColor(s.Palette.TextMuted), s.Background(s.Palette.Surface))
+		}
+		ui.Box().Style(s.Grow(1))
+
+		if len(n.item.Kids) > 0 && !(d.focused && n.id == d.focusRootID) {
+			iconAction(iconFocus, locales.ActionFocusByAuthor(author), func() {
+				d.app.openFocus(d, n)
+			})
+		}
+		collapseButton(d, n)
+	})
+
+	header.ContextMenu(func(m *ui.Menu) {
+		m.Item(locales.ActionOpenOnHN()).OnClick(func() { c.OpenURL(n.item.HackerNewsURL()) })
+		m.Item(locales.ActionCopyCommentLink()).OnClick(func() {
+			c.WriteClipboard(n.item.HackerNewsURL())
+			c.Toast(locales.ActionLinkCopied())
+		})
+		if n.item.HasText() && !n.item.Deleted && !n.item.Dead {
+			m.Item(locales.ActionCopyText()).OnClick(func() {
+				c.WriteClipboard(hnhtml.Text(n.item.Text))
+				c.Toast(locales.ActionCommentCopied())
+			})
+		}
+	})
+}
+
+func (d *storyDetail) commentBody(n *commentNode) {
+	switch {
+	case n.item.Deleted:
+		ui.Text(locales.CommentDeleted()).Style(s.FontSize(14), s.Italic(true), s.TextColor(s.Palette.TextMuted))
+	case n.item.Dead:
+		ui.Text(locales.CommentFlagged()).Style(s.FontSize(14), s.Italic(true), s.TextColor(s.Palette.TextMuted))
+	case n.item.HasText():
+		body := ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
+		body.Children(func() { renderBlocks(n.blocks) })
+		body.Selectable()
+	}
+}
+
+func collapseButton(d *storyDetail, n *commentNode) {
+	label := func() string {
+		if n.collapsed.Get() {
+			return locales.ActionExpandComment()
+		}
+		return locales.ActionCollapseComment()
+	}
+	btn := ui.ButtonBase().
+		Label(label).
+		Tooltip(locales.ActionCollapseCommentTooltip()).
+		Style(iconButtonStyle).
+		OnClick(func() { d.store.toggleCollapsed(n) })
+	btn.Children(func() {
+		ui.Icon(iconChevronDown).Style(
+			s.Width(20),
+			s.Height(20),
+			s.Dynamic(func() s.Attr {
+				if n.collapsed.Get() {
+					return s.Rotate(-90)
+				}
+				return s.Attr{}
+			}),
+		)
+	})
+}
+
+func (d *storyDetail) commentFailed(n *commentNode) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.PaddingTop(4)).Children(func() {
+		ui.Icon(iconCloudOff).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		ui.Text(n.errMsg).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.LineHeight(1.35))
+		softAction(locales.ActionRetry(), nil, func() { d.store.retry(n) })
+	})
+}
+
+func commentSkeleton() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(9), s.PaddingTop(4)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(78), s.Height(12), s.Radius(5), s.Background(s.Palette.SurfaceHover))
+			ui.Box().Style(s.Width(30), s.Height(10), s.Radius(4), s.Background(s.Palette.Surface))
+		})
+		ui.Box().Style(s.Width(s.Percent(94)), s.Height(12), s.Radius(6), s.Background(s.Palette.SurfaceHover))
+		ui.Box().Style(s.Width(s.Percent(80)), s.Height(12), s.Radius(6), s.Background(s.Palette.SurfaceHover))
+		ui.Box().Style(s.Width(s.Percent(52)), s.Height(12), s.Radius(6), s.Background(s.Palette.Surface))
+	})
+}
+
+func (d *storyDetail) moreRow(row threadRow) {
+	levels := min(row.Depth, commentRailDepth)
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch), s.Background(s.Palette.Background)).Children(func() {
+		for level := range levels {
+			color := s.Palette.BorderStrong.Alpha(0.45)
+			if level == 0 {
+				color = brand.Alpha(0.5)
+			}
+			ui.Box().Style(
+				s.Width(12),
+				s.NoShrink(true),
+				s.BorderWidth(0, 0, 0, 1),
+				s.BorderColor(color),
+			)
+		}
+		var label string
+		if row.ID == 0 {
+			label = locales.CommentMoreComments(row.More)
+		} else {
+			label = locales.CommentMoreReplies(row.More)
+		}
+		style := inlineMoreStyle
+		columnPadding := s.Padding(3, 16, 6, 8)
+		if row.Depth == 0 {
+			style = rootMoreStyle
+			columnPadding = s.Padding(0)
+		}
+		ui.Column().Style(s.Grow(1), columnPadding).Children(func() {
+			btn := ui.ButtonBase().Label(label).Style(style).OnClick(func() { d.store.showMore(row) })
+			btn.Children(func() {
+				ui.Icon(iconChevronDown).Style(s.Width(16), s.Height(16), s.TextColor(brand), s.NoShrink(true))
+				ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(brand), s.NoWrap(true))
+			})
+		})
+	})
+}
+
+func commentAuthor(it hn.Item) string {
+	switch {
+	case it.Deleted:
+		return locales.CommentDeleted()
+	case it.Dead:
+		return locales.CommentFlagged()
+	case it.By == "":
+		return locales.CommentUnknown()
+	default:
+		return it.By
+	}
+}
+
+func commentHasAuthor(it hn.Item) bool {
+	return !it.Deleted && !it.Dead && it.By != ""
+}
+
+func collapsedSummary(n *commentNode) string {
+	count := len(n.item.Kids)
+	if count == 0 {
+		return locales.CommentCollapsed()
+	}
+	return locales.CommentCollapsedReplies(count)
+}
+
+// renderBlocks draws the parsed HTML of a comment or a self post as native
+// text, links and code. It adds its elements to the current parent.
+func renderBlocks(blocks []hnhtml.Block) {
+	for _, block := range blocks {
+		switch block.Kind {
+		case hnhtml.Code:
+			codeBlock(block.Code)
+		case hnhtml.Quote:
+			quoteBlock(block.Runs)
+		default:
+			richText(block.Runs)
+		}
+	}
+}
+
+func richText(runs []hnhtml.Run) {
+	rt := ui.RichText(func() { addRuns(runs) })
+	rt.Style(s.Width(s.Fill))
+}
+
+func quoteBlock(runs []hnhtml.Run) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch), s.Gap(10)).Children(func() {
+		ui.Box().Style(s.Width(3), s.Radius(2), s.Background(brand.Alpha(0.5)))
+		rt := ui.RichText(func() { addRuns(runs) })
+		rt.Style(s.Grow(1), s.TextColor(s.Palette.TextMuted))
+	})
+}
+
+func addRuns(runs []hnhtml.Run) {
+	for _, run := range runs {
+		var el ui.Element
+		var attrs []s.Attr
+		if run.Link != "" {
+			el = ui.Link(run.Text, run.Link)
+			if !strings.ContainsAny(run.Text, " \t\n") {
+				// A URL shown as its own label has no spaces to wrap at.
+				attrs = append(attrs, s.BreakAll(true))
+			}
+		} else {
+			el = ui.Text(run.Text)
+		}
+		if run.Italic {
+			attrs = append(attrs, s.Italic(true))
+		}
+		if run.Bold {
+			attrs = append(attrs, s.FontWeight(s.Semibold))
+		}
+		if run.Code {
+			attrs = append(attrs, inlineCodeRunStyle)
+		}
+		if len(attrs) > 0 {
+			el.Style(attrs...)
+		}
+	}
+}
+
+func codeBlock(code string) {
+	ui.Box().Style(
+		s.Width(s.Fill),
+		s.Background(s.Palette.Surface),
+		s.Radius(10),
+		s.BorderWidth(1),
+		s.BorderColor(s.Palette.Border),
+		s.Overflow(s.ScrollX),
+	).Scrollbars(false).Children(func() {
+		ui.Text(code).Style(
+			s.Font("monospace"),
+			s.FontSize(13),
+			s.LineHeight(1.45),
+			s.TextColor(s.Palette.Text),
+			s.NoWrap(true),
+			s.TabSize(4),
+			s.Padding(12, 14),
+		)
+	})
+}

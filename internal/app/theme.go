@@ -1,0 +1,158 @@
+package app
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// The app keeps the system palette for surfaces and text, and adds a small
+// orange family of its own for Hacker News' identity. Every color in the
+// family is a light/dark pair, so it follows the phone's appearance.
+var (
+	brand      = s.LightDark(s.Hex("#d9480f"), s.Hex("#ffa94d"))
+	brandWash  = s.LightDark(s.Hex("#fff5ed"), s.Hex("#241710"))
+	brandSolid = s.LightDark(s.Hex("#d9480f"), s.Hex("#ff922b"))
+	brandHover = s.LightDark(s.Hex("#b93c0a"), s.Hex("#ffa94d"))
+	brandPress = s.LightDark(s.Hex("#9c3308"), s.Hex("#ffc078"))
+	onBrand    = s.LightDark(s.RGB(255, 255, 255), s.RGB(30, 18, 10))
+)
+
+var (
+	pageStyle = s.Of(
+		s.Width(s.Fill),
+		s.Height(s.Fill),
+		s.Background(s.Palette.Background),
+	)
+
+	// Buttons drawn by the app wear the HN orange instead of the system's
+	// accent, for the main action of a screen. The icon buttons are
+	// deliberately square: each is a full 40 DIP touch target.
+	primaryActionStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(8),
+		s.Padding(10, 16),
+		s.MinHeight(48),
+		s.Radius(12),
+		s.Background(brandSolid),
+		s.TextColor(onBrand),
+		s.Hover(s.Background(brandHover)),
+		s.Pressed(s.Background(brandPress)),
+		s.Cursor(s.CursorPointer),
+	)
+	iconButtonStyle = s.Of(
+		s.Width(40),
+		s.Height(40),
+		s.Padding(0),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Radius(20),
+		s.Background(s.Palette.Background),
+		s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+		s.NoShrink(true),
+	)
+	// storyIconButtonStyle is the quiet button on the story's orange-wash
+	// header: same 40 DIP target, no circle of its own, so it sits on the
+	// wash instead of floating above it.
+	storyIconButtonStyle = s.Of(iconButtonStyle, s.Background(brandWash))
+	softButtonStyle      = s.Of(
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(6),
+		s.Padding(8, 12),
+		s.MinHeight(40),
+		s.Radius(10),
+		s.Background(s.Palette.Surface),
+		s.TextColor(s.Palette.Text),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+	)
+
+	// Do not add s.BreakAll to body text: it splits ordinary English words
+	// in the middle of a line on narrow screens. Long URLs and inline code
+	// opt into BreakAll on their own runs in comment.go.
+	bodyText = s.Of(
+		s.FontSize(15),
+		s.LineHeight(1.48),
+		s.TextColor(s.Palette.Text),
+	)
+	metaText = s.Of(
+		s.FontSize(12.5),
+		s.TextColor(s.Palette.TextMuted),
+	)
+	commentAuthorText = s.Of(
+		s.FontSize(13.5),
+		s.FontWeight(s.Semibold),
+		s.TextColor(s.Palette.Text),
+		s.NoWrap(true),
+	)
+	kickerText = s.Of(
+		s.FontSize(11.5),
+		s.FontWeight(s.Semibold),
+		s.LetterSpacing(0.8),
+		s.TextColor(brand),
+	)
+	feedTitleText = s.Of(
+		s.FontSize(17),
+		s.FontWeight(s.Semibold),
+		s.LineHeight(1.3),
+		s.TextColor(s.Palette.Text),
+	)
+	largeTitleText = s.Of(
+		s.FontSize(23),
+		s.FontWeight(s.Bold),
+		s.LineHeight(1.22),
+		s.TextColor(s.Palette.Text),
+	)
+)
+
+// primaryAction builds a filled HN-orange action button with an optional
+// leading icon. label is both what is drawn and what assistive technology
+// reads.
+func primaryAction(label string, icon *ui.SVG, onClick func()) ui.Element {
+	btn := ui.ButtonBase().Label(label).OnClick(onClick).Style(primaryActionStyle)
+	btn.Children(func() {
+		if icon != nil {
+			ui.Icon(icon).Style(s.Width(18), s.Height(18), s.NoShrink(true))
+		}
+		ui.Text(label).Style(s.FontSize(14.5), s.FontWeight(s.Semibold), s.NoWrap(true))
+	})
+	return btn
+}
+
+// iconAction is a quiet icon-only button, 40 DIP square, used in headers.
+// label names the action for assistive technology and tests.
+func iconAction(icon *ui.SVG, label string, onClick func()) ui.Element {
+	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(iconButtonStyle)
+	if onClick != nil {
+		btn.OnClick(onClick)
+	}
+	btn.Children(func() {
+		ui.Icon(icon).Style(s.Width(20), s.Height(20))
+	})
+	return btn
+}
+
+// softAction is a low-emphasis button with a visible label, for secondary
+// actions such as retrying a failed comment.
+func softAction(label string, icon *ui.SVG, onClick func()) ui.Element {
+	btn := ui.ButtonBase().Label(label).OnClick(onClick).Style(softButtonStyle)
+	btn.Children(func() {
+		if icon != nil {
+			ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true))
+		}
+		ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.NoWrap(true))
+	})
+	return btn
+}
+
+// separator draws a hairline in the palette's border color.
+func separator() ui.Element {
+	return ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
+}

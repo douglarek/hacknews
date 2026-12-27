@@ -1,0 +1,117 @@
+name: Android
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Test, vet and catalogs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Tests
+        run: go test -race ./...
+      - name: Vet
+        run: go vet ./...
+      - name: MyGo UI checks
+        run: go tool mygo vet ./cmd/hacknews
+      - name: Check the localization catalogs and generated accessors
+        run: go tool mygo i18n check -generated
+
+  android:
+    name: Build APK and AAB
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Release signing comes from repository secrets:
+    #   ANDROID_KEYSTORE_BASE64  base64 of the .jks/.keystore file
+    #   ANDROID_KEYSTORE_PASSWORD
+    #   ANDROID_KEY_ALIAS
+    #   ANDROID_KEY_PASSWORD      optional, defaults to the keystore password
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36
+      - name: Use the runner's NDK, or install one
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "${ANDROID_NDK_HOME:-}" ] || [ ! -d "${ANDROID_NDK_HOME}" ]; then
+            ndk="$(find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -z "$ndk" ]; then
+              sdkmanager --install 'ndk;27.2.12479018' >/dev/null
+              ndk="$(find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+            fi
+            echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          fi
+      - name: Cache Gradle downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('go.sum', 'mygo.json') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: Configure Android release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing repository secret $name (Settings → Secrets and variables → Actions)."
+              exit 1
+            fi
+          done
+          signing_dir="$RUNNER_TEMP/android-signing"
+          install -d -m 700 "$signing_dir"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$signing_dir/android.keystore"
+          chmod 600 "$signing_dir/android.keystore"
+          jq --arg keystore "$signing_dir/android.keystore" --arg alias "$ANDROID_KEY_ALIAS" \
+            '.android.keystore = $keystore | .android.keyAlias = $alias' mygo.json > "$RUNNER_TEMP/mygo.signing.json"
+          mv "$RUNNER_TEMP/mygo.signing.json" mygo.json
+      - name: Build
+        env:
+          MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MYGO_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: go tool mygo build -platform android
+      - name: Check the artifacts
+        run: |
+          set -euo pipefail
+          ls -lh build/android
+          test -n "$(find build/android -name '*.apk' -print -quit)"
+          test -n "$(find build/android -name '*.aab' -print -quit)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hacknews-android
+          path: |
+            build/android/*.apk
+            build/android/*.aab
+          if-no-files-found: error

@@ -1,0 +1,300 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strconv"
+
+	"github.com/douglarek/hacknews/internal/hn"
+	"github.com/douglarek/hacknews/internal/hnhtml"
+	"github.com/douglarek/hacknews/internal/locales"
+	"github.com/egoist/mygo/ui"
+)
+
+const (
+	// commentRootBatch is how many top-level comments join the list at
+	// first, and how many more each "Show more comments" adds.
+	commentRootBatch = 8
+	// commentChildBatch is how many direct replies of one comment are
+	// revealed at a time. A comment's remaining replies wait behind their
+	// own button, so a thread with a thousand replies still starts small.
+	commentChildBatch = 6
+	// commentAutoExpandDepth is the depth below which replies open by
+	// themselves. Top-level comments and their direct replies show their
+	// children; deeper replies wait for a tap or for Focus mode, which
+	// keeps the flat list manageable on a phone.
+	commentAutoExpandDepth = 2
+	// commentRailDepth is the deepest indentation drawn with thread rails.
+	// Beyond it the rails stay put and a level chip in the header takes
+	// over, instead of squeezing the text into a narrow column.
+	commentRailDepth = 4
+)
+
+type commentStatus uint8
+
+const (
+	commentLoading commentStatus = iota
+	commentReady
+	commentFailed
+)
+
+// commentNode is one comment in a thread tree. Its children are the ids in
+// item.Kids, once the item has arrived. The signals are the parts the UI
+// follows; every mutation happens on the main thread.
+type commentNode struct {
+	id     int
+	depth  int
+	parent int
+
+	item   hn.Item
+	blocks []hnhtml.Block
+
+	status    *ui.Signal[commentStatus]
+	errMsg    *ui.Signal[string]
+	collapsed *ui.Signal[bool]
+	expanded  *ui.Signal[bool]
+
+	shown   int
+	loading bool
+}
+
+type threadRowKind uint8
+
+const (
+	threadRowComment threadRowKind = iota
+	threadRowMore
+)
+
+// threadRow is one visual row of a story's discussion. A comment row
+// points at a node; a more row is the "Show N more replies" button below
+// a comment, or the "Show more comments" button at the end of the roots.
+type threadRow struct {
+	Key   string
+	Kind  threadRowKind
+	ID    int // comment id, or the owner of a more row (0 for roots)
+	Depth int
+	More  int
+}
+
+// threadStore owns the comment tree of one screen. It is not shared between
+// screens: Focus mode opens its own store rooted at the focused comment, so
+// its indentation starts from zero and its loading state is independent.
+//
+// The list is flattened from three pieces: which roots are revealed, which
+// nodes are expanded, and which kids of each expanded node have been shown.
+// emit walks that shape, loading a child node only when it is about to be
+// drawn as a row. Rows later mount and request their own item.
+type threadStore struct {
+	api    API
+	c      *ui.Context
+	ctx    context.Context
+	cancel context.CancelFunc
+	closed bool
+
+	roots      []int
+	rootShown  int
+	rootBatch  int
+	childBatch int
+	focusRoot  int
+
+	nodes map[int]*commentNode
+	rows  *ui.Signal[[]threadRow]
+}
+
+func newThreadStore(api API, c *ui.Context, roots []int, focusRoot int) *threadStore {
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &threadStore{
+		api:        api,
+		c:          c,
+		ctx:        ctx,
+		cancel:     cancel,
+		roots:      append([]int(nil), roots...),
+		rootBatch:  commentRootBatch,
+		childBatch: commentChildBatch,
+		focusRoot:  focusRoot,
+		nodes:      make(map[int]*commentNode),
+		rows:       ui.NewSignalFunc[[]threadRow](nil, nil),
+	}
+	s.rootShown = min(s.rootBatch, len(s.roots))
+	s.sync()
+	return s
+}
+
+func (s *threadStore) Close() {
+	if s.closed {
+		return
+	}
+	s.closed = true
+	s.cancel()
+}
+
+// sync rebuilds the flat row list from the current shape.
+func (s *threadStore) sync() {
+	if s.closed {
+		return
+	}
+	s.rows.Set(s.flatten())
+}
+
+func (s *threadStore) flatten() []threadRow {
+	rows := make([]threadRow, 0, 16)
+	top := min(s.rootShown, len(s.roots))
+	for _, id := range s.roots[:top] {
+		s.emit(s.node(id, 0, 0), &rows)
+	}
+	if rest := len(s.roots) - top; rest > 0 {
+		rows = append(rows, threadRow{
+			Key:   "more:0",
+			Kind:  threadRowMore,
+			ID:    0,
+			Depth: 0,
+			More:  rest,
+		})
+	}
+	return rows
+}
+
+func (s *threadStore) emit(n *commentNode, rows *[]threadRow) {
+	*rows = append(*rows, threadRow{
+		Key:   "comment:" + strconv.Itoa(n.id),
+		Kind:  threadRowComment,
+		ID:    n.id,
+		Depth: n.depth,
+	})
+	if n.status.Peek() != commentReady || n.collapsed.Peek() || !n.expanded.Peek() {
+		return
+	}
+	kids := n.item.Kids
+	shown := min(n.shown, len(kids))
+	for _, kid := range kids[:shown] {
+		s.emit(s.node(kid, n.depth+1, n.id), rows)
+	}
+	if rest := len(kids) - shown; rest > 0 {
+		*rows = append(*rows, threadRow{
+			Key:   "more:" + strconv.Itoa(n.id),
+			Kind:  threadRowMore,
+			ID:    n.id,
+			Depth: n.depth + 1,
+			More:  rest,
+		})
+	}
+}
+
+// node returns the node for id, making it on first sight. Its children are
+// not made until it has loaded and is expanded.
+func (s *threadStore) node(id, depth, parent int) *commentNode {
+	if n, ok := s.nodes[id]; ok {
+		return n
+	}
+	n := &commentNode{
+		id:        id,
+		depth:     depth,
+		parent:    parent,
+		status:    ui.NewSignal(commentLoading),
+		errMsg:    ui.NewSignal(""),
+		collapsed: ui.NewSignal(false),
+		expanded:  ui.NewSignal(depth < commentAutoExpandDepth),
+		shown:     s.childBatch,
+	}
+	s.nodes[id] = n
+	return n
+}
+
+// want starts loading a node's item at most once. It is called when a
+// comment row mounts.
+func (s *threadStore) want(n *commentNode) {
+	if s.closed || n.loading || n.status.Peek() != commentLoading {
+		return
+	}
+	n.loading = true
+	id := n.id
+	go func() {
+		it, err := s.api.Item(s.ctx, id)
+		s.c.Post(func() { s.applyFetch(id, it, err) })
+	}()
+}
+
+func (s *threadStore) applyFetch(id int, it hn.Item, err error) {
+	if s.closed {
+		return
+	}
+	n, ok := s.nodes[id]
+	if !ok {
+		return
+	}
+	n.loading = false
+	if err != nil {
+		if s.ctx.Err() != nil {
+			return
+		}
+		n.errMsg.Set(describeCommentError(err))
+		n.status.Set(commentFailed)
+		return
+	}
+	n.item = it
+	n.blocks = hnhtml.Parse(it.Text)
+	n.status.Set(commentReady)
+	s.sync()
+}
+
+// retry asks for a failed comment again.
+func (s *threadStore) retry(n *commentNode) {
+	if s.closed || n.status.Peek() != commentFailed {
+		return
+	}
+	n.loading = false
+	n.errMsg.Set("")
+	n.status.Set(commentLoading)
+	s.want(n)
+}
+
+// expandReplies shows the first batch of a comment's replies.
+func (s *threadStore) expandReplies(n *commentNode) {
+	if s.closed || n.expanded.Peek() {
+		return
+	}
+	n.expanded.Set(true)
+	s.sync()
+}
+
+// toggleCollapsed folds a comment's body and its whole subtree into its
+// header, or brings them back. The expanded state survives, so unfolding
+// returns the thread to the shape it had.
+func (s *threadStore) toggleCollapsed(n *commentNode) {
+	if s.closed {
+		return
+	}
+	n.collapsed.Set(!n.collapsed.Peek())
+	s.sync()
+}
+
+// showMore reveals another batch below a node, or another batch of
+// top-level comments when the owner is 0.
+func (s *threadStore) showMore(row threadRow) {
+	if s.closed {
+		return
+	}
+	if row.ID == 0 {
+		s.rootShown = min(s.rootShown+s.rootBatch, len(s.roots))
+	} else {
+		n, ok := s.nodes[row.ID]
+		if !ok {
+			return
+		}
+		n.shown = min(n.shown+s.childBatch, len(n.item.Kids))
+	}
+	s.sync()
+}
+
+func describeCommentError(err error) string {
+	switch {
+	case errors.Is(err, hn.ErrNotFound):
+		return locales.CommentErrNotFound()
+	case errors.Is(err, context.DeadlineExceeded):
+		return locales.CommentErrTimeout()
+	case errors.Is(err, context.Canceled):
+		return locales.CommentErrCanceled()
+	default:
+		return locales.CommentErrNetwork()
+	}
+}

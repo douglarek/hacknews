@@ -1,0 +1,105 @@
+package app
+
+import (
+	"context"
+	"strconv"
+
+	"github.com/douglarek/hacknews/internal/hn"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+// appTitle names the app where the system needs a window title. Feed pages
+// have no top bar: the bottom bar and the list's own header say where the
+// reader is. Story and Focus pages draw a top bar with a back button.
+const appTitle = "Hacknews"
+
+// API is the part of the Hacker News client the app uses. Tests replace
+// it with an in-memory feed so views load without a network.
+type API interface {
+	Feed(ctx context.Context, feed hn.Feed) ([]int, error)
+	FeedFresh(ctx context.Context, feed hn.Feed) ([]int, error)
+	Item(ctx context.Context, id int) (hn.Item, error)
+	ItemFresh(ctx context.Context, id int) (hn.Item, error)
+}
+
+// storyRoute is what a story route needs to build its screen: the item
+// the feed already has, and the feed it was opened from.
+type storyRoute struct {
+	story hn.Item
+	tab   *feedTab
+}
+
+// App is the reader's model: the five feeds, their shared router and the
+// stories routes refer to. Create it with New on the main thread.
+type App struct {
+	api    API
+	feeds  []*feedTab
+	tab    *ui.Signal[int]
+	router *ui.Router
+	win    *mygo.Window
+	// rootActive follows whether the feed shell is the page in front. The
+	// feeds use it so a hidden tab or a page beneath a story never starts
+	// loading more stories on its own.
+	rootActive *ui.Signal[bool]
+
+	// stories are the items routes can show. They come from the feed row
+	// that opened them; routes carry only ids.
+	stories map[int]storyRoute
+
+	// share opens the system share sheet. It is a field so tests can record
+	// what would be shared without a real window.
+	share func(win *mygo.Window, o mygo.ShareOptions) error
+}
+
+// New builds an App whose requests go to api.
+func New(api API) *App {
+	a := &App{
+		api:        api,
+		tab:        ui.NewSignal(0),
+		router:     ui.NewRouter("/"),
+		rootActive: ui.NewSignal(true),
+		stories:    make(map[int]storyRoute),
+		share: func(win *mygo.Window, o mygo.ShareOptions) error {
+			return win.Share(o)
+		},
+	}
+	for i, feed := range []hn.Feed{hn.FeedTop, hn.FeedNew, hn.FeedBest, hn.FeedAsk, hn.FeedShow} {
+		a.feeds = append(a.feeds, &feedTab{
+			index: i,
+			feed:  feed,
+			model: newFeedModel(api, feed),
+		})
+	}
+	return a
+}
+
+// Setup makes one full-screen window. Its root is a router: "/" is the
+// feed shell with the five destinations and its own bottom bar, while
+// story and Focus pages are pushed over it. A single window has no native
+// top bar; the detail pages draw the only one they need.
+func (a *App) Setup() {
+	a.win = mygo.NewWindow(mygo.WindowOptions{
+		Title:    appTitle,
+		Width:    420,
+		Height:   900,
+		MinWidth: 320,
+		Content:  ui.View(func() { a.shellView() }),
+	})
+}
+
+// openStory pushes a story's discussion over the feed it came from. The
+// feed shell stays mounted underneath, keeping every tab's scroll state.
+func (a *App) openStory(t *feedTab, story hn.Item) {
+	a.stories[story.ID] = storyRoute{story: story, tab: t}
+	a.router.Push("/story/" + strconv.Itoa(story.ID))
+}
+
+// openFocus pushes a thread of its own, rooted at one comment. Deep replies
+// become top-level comments, so their text gets the full width of a phone
+// instead of spending it on indentation. The story page underneath stays
+// mounted, so going back returns to the same place in the discussion.
+func (a *App) openFocus(parent *storyDetail, node *commentNode) {
+	a.stories[parent.story.ID] = storyRoute{story: parent.story, tab: parent.tab}
+	a.router.Push("/story/" + strconv.Itoa(parent.story.ID) + "/thread/" + strconv.Itoa(node.id))
+}
