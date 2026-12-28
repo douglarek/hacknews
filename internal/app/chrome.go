@@ -249,7 +249,11 @@ func (a *App) detailTopBar(title func() string) {
 		s.Height(56),
 		s.Align(s.Center),
 		s.Gap(2),
-		s.Padding(0, 12, 0, 6),
+		// The back button's 40 DIP box holds a 20 DIP icon centred in it,
+		// and the chevron's ink starts 20×7.9/24 ≈ 6.6 DIP into that icon:
+		// 18 − 10 − 6.6 ≈ 1.4 DIP of left padding lands the arrow on the
+		// same 18 DIP line as the story header's text.
+		s.Padding(0, 12, 0, 1.4),
 		s.Background(s.Palette.Background),
 		s.NoShrink(true),
 	).Children(func() {
