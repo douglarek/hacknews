@@ -50,10 +50,11 @@ func (a *App) shellView() {
 
 // feedShell keeps the five feeds mounted in one horizontal strip that
 // snaps a page at a time. A swipe moves to the neighboring feed, and the
-// bottom bar selects the page once it settles. Pages that do not overlap
-// the viewport are hidden, so they are neither painted nor read by
-// assistive technology nor present in test texts, but each keeps its
-// List, loaded rows and state.
+// bottom bar follows the page that covers most of the viewport, even
+// while a drag or snap is still in motion. Pages that do not overlap the
+// viewport are hidden, so they are neither painted nor read by assistive
+// technology nor present in test texts, but each keeps its List, loaded
+// rows and state.
 func (a *App) feedShell() {
 	c := ui.Current()
 	ui.Column().Style(pageStyle).Children(func() {
@@ -80,18 +81,15 @@ func (a *App) feedShell() {
 			}
 		})
 		ui.Watch(func() int {
-			// A page is where the strip rests on a page boundary; while a
-			// finger drags it or it snaps, the bar keeps the page it had.
-			if a.pages.Scrolling() {
-				return -1
-			}
 			width := c.Size().Get().Width
 			if width <= 0 {
 				return -1
 			}
-			x := a.pages.X()
-			page := int(math.Round(float64(x / width)))
-			if page < 0 || page >= len(a.feeds) || math.Abs(float64(x)-float64(page)*float64(width)) > 0.5 {
+			// Follow the page that covers most of the viewport, so the
+			// bar turns with the content rather than waiting for a snap
+			// to come to rest.
+			page := int(math.Round(float64(a.pages.X() / width)))
+			if page < 0 || page >= len(a.feeds) {
 				return -1
 			}
 			return page

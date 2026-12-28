@@ -82,6 +82,47 @@ func TestShellSwipeSwitchesFeeds(t *testing.T) {
 	}
 }
 
+// TestShellTabFollowsVisiblePage ensures the bottom bar changes as soon
+// as the new page covers most of the viewport, not only after the snap
+// animation has come to rest while the finger is still down.
+func TestShellTabFollowsVisiblePage(t *testing.T) {
+	a, _, _, stories := shellFixture(t)
+	tt := newShellTester(t, a, 900)
+	waitFor(t, tt, "top and new feeds", func() bool {
+		return a.feeds[0].model.status.Peek() == feedReady &&
+			a.feeds[1].model.status.Peek() == feedReady
+	})
+	tt.Frame()
+	topTitle, newTitle := stories[0].Title, stories[1].Title
+
+	tt.FingerDown(ui.Point{X: 340, Y: 420})
+	for i := 1; i <= 2; i++ {
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(ui.Point{X: 340 - 40*float32(i), Y: 420})
+	}
+	tt.Frame()
+	if a.tab.Peek() != 0 || !tt.Checked("Top") || tt.Checked("New") {
+		t.Fatalf("a short drag changed the selected tab early: tab=%d texts=%v", a.tab.Peek(), tt.Texts())
+	}
+
+	for i := 3; i <= 6; i++ {
+		tt.Advance(16 * time.Millisecond)
+		tt.FingerMove(ui.Point{X: 340 - 40*float32(i), Y: 420})
+	}
+	tt.Frame()
+	if a.tab.Peek() != 1 {
+		t.Fatalf("bottom bar still selects tab %d after the page is mostly New", a.tab.Peek())
+	}
+	if !tt.Checked("New") || tt.Checked("Top") {
+		t.Fatalf("bottom bar does not show New while the page is mostly visible: %v", tt.Texts())
+	}
+
+	tt.FingerUp(ui.Point{X: 100, Y: 420})
+	waitFor(t, tt, "New feed settled", func() bool {
+		return tt.Checked("New") && tt.HasText(newTitle) && !tt.HasText(topTitle)
+	})
+}
+
 // TestShellSwipeKeepsFeedScroll scrolls Top, swipes through New and Best
 // and comes back: the Top feed is still at the place the reader left it,
 // and a vertical scroll never moves the strip sideways.
