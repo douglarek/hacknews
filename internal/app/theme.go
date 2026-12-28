@@ -18,6 +18,12 @@ var (
 	onBrand    = s.LightDark(s.RGB(255, 255, 255), s.RGB(30, 18, 10))
 )
 
+// backToTopAfter is how far down, in DIPs, content must scroll before the
+// floating back-to-top button appears: a little less than one phone
+// screen, so the reader has lost the top of the page but can still see
+// content from it.
+const backToTopAfter = 600
+
 var (
 	pageStyle = s.Of(
 		s.Width(s.Fill),
@@ -74,8 +80,8 @@ var (
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
 		s.Cursor(s.CursorPointer),
 	)
-	// backToTopStyle floats over a long discussion, so it keeps its own
-	// surface and hairline instead of sitting directly on the comments.
+	// backToTopStyle floats over a long discussion or feed, so it keeps its
+	// own surface and hairline instead of sitting directly on the content.
 	backToTopStyle = s.Of(
 		s.Width(44),
 		s.Height(44),
@@ -175,9 +181,9 @@ func iconAction(icon *ui.SVG, label string, onClick func()) ui.Element {
 	return btn
 }
 
-// backToTopButton is the floating control that brings a long discussion
-// back to its story header. label names the action for assistive
-// technology and tests.
+// backToTopButton is the floating control that brings a long discussion or
+// feed back to its top. label names the action for assistive technology
+// and tests.
 func backToTopButton(onClick func()) {
 	label := locales.ActionBackToTop()
 	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(backToTopStyle).OnClick(onClick)
