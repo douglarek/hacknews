@@ -136,9 +136,9 @@ emit(node):
 
 - HN 官方 Firebase API 没有登录、投票、评论或收藏接口。应用只把 WebView 用作 **HN 官方登录页的容器**：`/account/login` 加载 `news.ycombinator.com/login?goto=news`，密码只在 HN 页面输入，应用不读取、不保存密码。
 - 登录页的 WebView 声明为 `Untrusted`；除应用加载登录页本身外，WebView 发起的导航只允许 `https://news.ycombinator.com`（标准 HTTPS 端口），其他域名、HTTP、`javascript:` 和伪装子域都会被拦截。它不注入应用绑定。
-- 登录页每次离开 `/login` 并加载完成后，读完 WebView 的 Cookie，后台请求一次 `/news` 验证会话。`mygo.Cookies` 与 WebView 共用系统 CookieManager（包含 HttpOnly），会话由系统 WebView 跨启动保留，不再在 `mygo.Secrets` 里存第二份。
+- 登录页每次离开 `/login` 并加载完成后，读完 WebView 的 Cookie，后台请求一次 `/news` 验证会话。Android 的 WebView 只能按 URL 列举 Cookie，因此读取时查询 `/news` 会发送的 Cookie。`mygo.Cookies` 与 WebView 共用系统 CookieManager（包含 HttpOnly），会话由系统 WebView 跨启动保留，不再在 `mygo.Secrets` 里存第二份。
 - `internal/hnweb` 用这些 Cookie 请求 `/news`，只在 `span.pagetop` 的站点头部里查找 `user?id=<username>` 链接，避免把故事或评论作者当成当前账号。没有 Cookie 时不发请求并视为未登录；没有 HN 页头时视为检查失败，而不是误报未登录。Cookie 按目标域名、路径和 Secure 过滤，HTTP 客户端拒绝跨源重定向，避免会话 Cookie 被带到别的站点。
-- 账号页仍是原生页面：`checking`、`signedOut`、`signedIn`、`checkFailed` 和 `signOutFailed` 状态由账号模型驱动；已知用户的后台复查失败时保留已登录页面，退出失败保留用户名并可重试。退出只删除 HN 相关的 Cookie，不调用整个应用的 Cookie 清理。读 Cookie、清除 Cookie 在 UI 线程执行，网络校验在 goroutine 中执行，结果经 `Context.Post` 回到 UI 线程。
+- 账号页仍是原生页面：`checking`、`signedOut`、`signedIn`、`checkFailed` 和 `signOutFailed` 状态由账号模型驱动；已知用户的后台复查失败时保留已登录页面，退出失败保留用户名并可重试。退出清空应用共享的 WebView Cookie 存储；当前只有 HN 登录页会写入 Cookie，因此不需要按域名逐个删除，也能覆盖 Android 无法按域名列举 Cookie 的限制。读 Cookie、清除 Cookie 在 UI 线程执行，网络校验在 goroutine 中执行，结果经 `Context.Post` 回到 UI 线程。
 - 当前范围只包含登录、会话验证和退出。投票、评论、收藏还没实现；它们需要继续使用这套会话，并解析 HN 网页表单里的 `auth` token，属于非官方网页接口，改版或限流时可能失效，应作为后续单独的 PR 验证。
 
 ## 视觉系统

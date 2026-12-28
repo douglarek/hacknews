@@ -18,8 +18,6 @@ import (
 const (
 	// WebHost is the only origin the sign-in view may navigate to.
 	WebHost = "news.ycombinator.com"
-	// WebCookieDomain is the parent domain HN may store its cookies on.
-	WebCookieDomain = "ycombinator.com"
 	// DefaultBaseURL is the root of Hacker News' website.
 	DefaultBaseURL = "https://" + WebHost
 	// LoginURL opens HN's official sign-in form and returns to the feed.
