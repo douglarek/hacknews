@@ -43,6 +43,11 @@ const (
 	storyRowEmpty
 )
 
+// contentInset is the left and right margin of a discussion page: the story
+// header, the Focus strip, root comments and the thread rails all start on
+// this line.
+const contentInset = 18
+
 type storyRow struct {
 	Key  string
 	Kind storyRowKind
@@ -123,7 +128,7 @@ func storyHeader(d *storyDetail, now time.Time) {
 	ui.Column().Style(
 		s.Width(s.Fill),
 		s.Background(brandWash),
-		s.Padding(16, 18, 18, 18),
+		s.Padding(16, contentInset, 18, contentInset),
 		s.Gap(10),
 	).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -276,7 +281,7 @@ func focusContext(d *storyDetail) {
 	ui.Column().Style(
 		s.Width(s.Fill),
 		s.Background(brandWash),
-		s.Padding(10, 16, 12, 16),
+		s.Padding(10, contentInset, 12, contentInset),
 		s.Gap(3),
 	).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
