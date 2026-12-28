@@ -14,7 +14,7 @@ import (
 )
 
 func newStoryDetailForTest(a *App, story hn.Item, focusRoot int) *storyDetail {
-	d := &storyDetail{app: a, story: story, tab: a.feeds[0]}
+	d := newStoryDetail(a, a.feeds[0], story)
 	if focusRoot > 0 {
 		d.roots = []int{focusRoot}
 		d.focusRootID = focusRoot

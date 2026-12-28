@@ -176,7 +176,7 @@ func (l *linkedStory) apply(root hn.Item, target int, focused, missing bool, err
 		// and so coming back through the link shows it without loading
 		// it again.
 		l.app.stories[root.ID] = route
-		d := &storyDetail{app: l.app, tab: route.tab, story: root}
+		d := newStoryDetail(l.app, route.tab, root)
 		if focused {
 			d.roots = []int{target}
 			d.focusRootID = target
@@ -220,6 +220,10 @@ func (a *App) linkedStoryPage(r *ui.Route, itemID, commentID int) {
 	ui.OnCleanup(l.close)
 	r.Title(l.title)
 	a.pageWithTopBar(l.title, func() {
+		ui.Show(func() bool { return l.status.Get() == linkedReady && l.detail != nil }, func() {
+			refreshCommentsButton(l.detail)
+		})
+	}, func() {
 		ui.Show(func() bool { return l.status.Get() == linkedLoading }, func() {
 			linkedStorySkeleton()
 		}, func() {

@@ -92,6 +92,23 @@ var (
 		s.Cursor(s.CursorPointer),
 		s.NoShrink(true),
 	)
+	// newCommentsPillStyle is the "N new comments" chip that floats at the
+	// top of a refreshed discussion.
+	newCommentsPillStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(5),
+		s.Height(36),
+		s.Padding(0, 14),
+		s.Radius(18),
+		s.Background(brandSolid),
+		s.TextColor(onBrand),
+		s.Hover(s.Background(brandHover)),
+		s.Pressed(s.Background(brandPress)),
+		s.Cursor(s.CursorPointer),
+		s.NoShrink(true),
+	)
 
 	// Do not add s.BreakAll to body text: it splits ordinary English words
 	// in the middle of a line on narrow screens. Long URLs and inline code

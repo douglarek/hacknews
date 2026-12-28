@@ -29,6 +29,7 @@ type fakeAPI struct {
 	feedCalls      map[hn.Feed]int
 	freshFeedCalls map[hn.Feed]int
 	itemCalls      map[int]int
+	freshItemCalls map[int]int
 }
 
 func newFakeAPI() *fakeAPI {
@@ -40,6 +41,7 @@ func newFakeAPI() *fakeAPI {
 		feedCalls:      make(map[hn.Feed]int),
 		freshFeedCalls: make(map[hn.Feed]int),
 		itemCalls:      make(map[int]int),
+		freshItemCalls: make(map[int]int),
 	}
 }
 
@@ -78,6 +80,9 @@ func (f *fakeAPI) item(ctx context.Context, id int, fresh bool) (hn.Item, error)
 		return hn.Item{}, err
 	}
 	f.itemCalls[id]++
+	if fresh {
+		f.freshItemCalls[id]++
+	}
 	if err := f.itemErrs[id]; err != nil {
 		return hn.Item{}, err
 	}

@@ -410,6 +410,18 @@ func (msgs Messages) ActionBackToTop() string {
 	return Catalog.Format(msgs.locale, "actionBackToTop", nil)
 }
 
+// ActionRefreshComments says "Refresh comments"
+// in the language the app shows.
+func ActionRefreshComments() string {
+	return Catalog.Say("actionRefreshComments", nil)
+}
+
+// ActionRefreshComments says "Refresh comments"
+// in the language of msgs.
+func (msgs Messages) ActionRefreshComments() string {
+	return Catalog.Format(msgs.locale, "actionRefreshComments", nil)
+}
+
 // ActionTryAgain says "Try again"
 // in the language the app shows.
 func ActionTryAgain() string {
@@ -744,6 +756,66 @@ func StoryFocusKicker() string {
 // in the language of msgs.
 func (msgs Messages) StoryFocusKicker() string {
 	return Catalog.Format(msgs.locale, "storyFocusKicker", nil)
+}
+
+// StoryRefreshed says "Discussion updated"
+// in the language the app shows.
+func StoryRefreshed() string {
+	return Catalog.Say("storyRefreshed", nil)
+}
+
+// StoryRefreshed says "Discussion updated"
+// in the language of msgs.
+func (msgs Messages) StoryRefreshed() string {
+	return Catalog.Format(msgs.locale, "storyRefreshed", nil)
+}
+
+// StoryRefreshedNew says "Updated · {count, plural, one {# new comment} other {# new comments}}"
+// in the language the app shows.
+func StoryRefreshedNew(count int) string {
+	return Catalog.Say("storyRefreshedNew", map[string]any{"count": count})
+}
+
+// StoryRefreshedNew says "Updated · {count, plural, one {# new comment} other {# new comments}}"
+// in the language of msgs.
+func (msgs Messages) StoryRefreshedNew(count int) string {
+	return Catalog.Format(msgs.locale, "storyRefreshedNew", map[string]any{"count": count})
+}
+
+// StoryRefreshFailed says "Couldn't refresh the discussion. Check your connection and try again."
+// in the language the app shows.
+func StoryRefreshFailed() string {
+	return Catalog.Say("storyRefreshFailed", nil)
+}
+
+// StoryRefreshFailed says "Couldn't refresh the discussion. Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) StoryRefreshFailed() string {
+	return Catalog.Format(msgs.locale, "storyRefreshFailed", nil)
+}
+
+// StoryRefreshPartial says "Some comments couldn't be refreshed. Try again in a moment."
+// in the language the app shows.
+func StoryRefreshPartial() string {
+	return Catalog.Say("storyRefreshPartial", nil)
+}
+
+// StoryRefreshPartial says "Some comments couldn't be refreshed. Try again in a moment."
+// in the language of msgs.
+func (msgs Messages) StoryRefreshPartial() string {
+	return Catalog.Format(msgs.locale, "storyRefreshPartial", nil)
+}
+
+// StoryNewComments says "{count, plural, one {# new comment} other {# new comments}}"
+// in the language the app shows.
+func StoryNewComments(count int) string {
+	return Catalog.Say("storyNewComments", map[string]any{"count": count})
+}
+
+// StoryNewComments says "{count, plural, one {# new comment} other {# new comments}}"
+// in the language of msgs.
+func (msgs Messages) StoryNewComments(count int) string {
+	return Catalog.Format(msgs.locale, "storyNewComments", map[string]any{"count": count})
 }
 
 // CommentOp says "OP"

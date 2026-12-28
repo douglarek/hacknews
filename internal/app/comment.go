@@ -129,6 +129,13 @@ func commentRails(depth int) {
 }
 
 func (d *storyDetail) commentLoaded(n *commentNode) {
+	ui.Dynamic(func() {
+		n.rev.Get()
+		d.commentLoadedBody(n)
+	})
+}
+
+func (d *storyDetail) commentLoadedBody(n *commentNode) {
 	d.commentHeader(n)
 	ui.Show(func() bool { return n.collapsed.Get() }, func() {
 		ui.Text(collapsedSummary(n)).Style(metaText, s.Italic(true), s.LineHeight(1.35))
@@ -165,7 +172,7 @@ func (d *storyDetail) commentHeader(n *commentNode) {
 			ui.Text("·").Style(metaText)
 			ui.Text(age).Style(metaText, s.NoWrap(true))
 		}
-		if commentHasAuthor(n.item) && n.item.By == d.story.By {
+		if commentHasAuthor(n.item) && n.item.By == d.story.Peek().By {
 			ui.Text(locales.CommentOp()).Style(tagText, s.TextColor(brand), s.Background(brandWash))
 		}
 		if n.depth > commentRailDepth {

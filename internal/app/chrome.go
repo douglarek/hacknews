@@ -194,11 +194,7 @@ func (a *App) storyPage(r *ui.Route, storyID, commentID int) {
 	} else {
 		r.Title(locales.StoryWindowDiscussion)
 	}
-	d := &storyDetail{
-		app:   a,
-		tab:   route.tab,
-		story: route.story,
-	}
+	d := newStoryDetail(a, route.tab, route.story)
 	title := locales.StoryWindowDiscussion
 	if commentID > 0 {
 		d.roots = []int{commentID}
@@ -208,11 +204,11 @@ func (a *App) storyPage(r *ui.Route, storyID, commentID int) {
 	} else {
 		d.roots = route.story.Kids
 	}
-	a.pageWithTopBar(title, func() { a.storyView(d) })
+	a.pageWithTopBar(title, func() { refreshCommentsButton(d) }, func() { a.storyView(d) })
 }
 
 func (a *App) missingStoryPage() {
-	a.pageWithTopBar(locales.StoryWindowDiscussion, func() {
+	a.pageWithTopBar(locales.StoryWindowDiscussion, nil, func() {
 		missingStoryBody()
 	})
 }
@@ -236,14 +232,14 @@ func missingStoryBody() {
 
 // pageWithTopBar stacks the app's own top bar over a page. It exists only
 // where a back button and a title have a job: story and Focus screens.
-func (a *App) pageWithTopBar(title func() string, content func()) {
+func (a *App) pageWithTopBar(title func() string, actions func(), content func()) {
 	ui.Column().Style(pageStyle).Children(func() {
-		a.detailTopBar(title)
+		a.detailTopBar(title, actions)
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(content)
 	})
 }
 
-func (a *App) detailTopBar(title func() string) {
+func (a *App) detailTopBar(title func() string, actions func()) {
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.Height(56),
@@ -261,5 +257,8 @@ func (a *App) detailTopBar(title func() string) {
 			s.MaxLines(1),
 			s.Grow(1),
 		)
+		if actions != nil {
+			actions()
+		}
 	})
 }

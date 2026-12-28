@@ -53,6 +53,9 @@ type commentNode struct {
 	errMsg    *ui.Signal[string]
 	collapsed *ui.Signal[bool]
 	expanded  *ui.Signal[bool]
+	// rev bumps when a refresh replaces item and blocks, so a mounted row
+	// rebuilds its author line, body and reply count.
+	rev *ui.Signal[int]
 
 	shown   int
 	loading bool
@@ -194,6 +197,7 @@ func (s *threadStore) node(id, depth, parent int) *commentNode {
 		errMsg:    ui.NewSignal(""),
 		collapsed: ui.NewSignal(false),
 		expanded:  ui.NewSignal(depth < commentAutoExpandDepth),
+		rev:       ui.NewSignal(0),
 		shown:     s.childBatch,
 	}
 	s.nodes[id] = n
@@ -284,6 +288,107 @@ func (s *threadStore) showMore(row threadRow) {
 		n.shown = min(n.shown+s.childBatch, len(n.item.Kids))
 	}
 	s.sync()
+}
+
+// refreshable returns the ids of the comments currently laid out in the
+// flattened discussion, so a refresh fetches what the reader can see or
+// expand, not every node ever loaded. A branch the reader folded away is
+// not shown, and its hidden replies are not fetched again.
+func (s *threadStore) refreshable() []int {
+	rows := s.rows.Peek()
+	ids := make([]int, 0, len(rows))
+	seen := make(map[int]bool, len(rows))
+	for _, row := range rows {
+		if row.Kind != threadRowComment || seen[row.ID] {
+			continue
+		}
+		n, ok := s.nodes[row.ID]
+		if !ok || n.status.Peek() == commentLoading {
+			continue
+		}
+		seen[row.ID] = true
+		ids = append(ids, row.ID)
+	}
+	return ids
+}
+
+// reveal opens the thread down to id: the root batch grows to hold its root,
+// every ancestor is uncollapsed and expanded, and each shows the batch that
+// holds the next step. It reports whether id belongs to a branch whose items
+// are loaded, so the caller can scroll to a row that exists.
+func (s *threadStore) reveal(id int) bool {
+	if s.closed || id <= 0 {
+		return false
+	}
+	for i, root := range s.roots {
+		if root == id {
+			s.rootShown = max(s.rootShown, i+1)
+			s.sync()
+			return true
+		}
+		n, ok := s.nodes[root]
+		if !ok || n.status.Peek() != commentReady {
+			continue
+		}
+		if s.revealUnder(n, id) {
+			s.rootShown = max(s.rootShown, i+1)
+			s.sync()
+			return true
+		}
+	}
+	return false
+}
+
+// revealUnder opens the branch below n that holds id.
+func (s *threadStore) revealUnder(n *commentNode, id int) bool {
+	for i, kid := range n.item.Kids {
+		if kid == id {
+			n.collapsed.Set(false)
+			n.expanded.Set(true)
+			n.shown = max(n.shown, i+1)
+			return true
+		}
+		child, ok := s.nodes[kid]
+		if !ok || child.status.Peek() != commentReady {
+			continue
+		}
+		if s.revealUnder(child, id) {
+			n.collapsed.Set(false)
+			n.expanded.Set(true)
+			n.shown = max(n.shown, i+1)
+			return true
+		}
+	}
+	return false
+}
+
+// firstNewComment returns the first id in newIDs met walking the loaded tree
+// in display order, or 0 when none of them is in a loaded branch. New
+// comments are appended to their parent's kids, so this is the topmost new
+// comment the reader meets when scrolling down.
+func (s *threadStore) firstNewComment(newIDs map[int]bool) int {
+	var walk func(id int) int
+	walk = func(id int) int {
+		if newIDs[id] {
+			return id
+		}
+		n, ok := s.nodes[id]
+		if !ok || n.status.Peek() != commentReady {
+			return 0
+		}
+		for _, kid := range n.item.Kids {
+			if found := walk(kid); found != 0 {
+				return found
+			}
+		}
+		return 0
+	}
+	for _, root := range s.roots {
+		if found := walk(root); found != 0 {
+			return found
+		}
+	}
+	return 0
 }
 
 func describeCommentError(err error) string {

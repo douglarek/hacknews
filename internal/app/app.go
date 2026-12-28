@@ -100,6 +100,7 @@ func (a *App) openStory(t *feedTab, story hn.Item) {
 // instead of spending it on indentation. The story page underneath stays
 // mounted, so going back returns to the same place in the discussion.
 func (a *App) openFocus(parent *storyDetail, node *commentNode) {
-	a.stories[parent.story.ID] = storyRoute{story: parent.story, tab: parent.tab}
-	a.router.Push("/story/" + strconv.Itoa(parent.story.ID) + "/thread/" + strconv.Itoa(node.id))
+	story := parent.story.Peek()
+	a.stories[story.ID] = storyRoute{story: story, tab: parent.tab}
+	a.router.Push("/story/" + strconv.Itoa(story.ID) + "/thread/" + strconv.Itoa(node.id))
 }
