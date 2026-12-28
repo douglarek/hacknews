@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,9 +17,11 @@ import (
 // storyDetail is one discussion screen. A focus screen is the same type
 // with focused set and its thread rooted at a single comment.
 type storyDetail struct {
-	app   *App
-	tab   *feedTab
-	story hn.Item
+	app *App
+	tab *feedTab
+	// story is the item the page shows. A refresh replaces it, and the
+	// header and Focus strip follow the signal.
+	story *ui.Signal[hn.Item]
 	roots []int
 
 	focusRootID int
@@ -35,6 +38,52 @@ type storyDetail struct {
 	// scroll follows the discussion list, so the back-to-top button can
 	// show once the reader is far enough down and return it to the top.
 	scroll *ui.ScrollState
+
+	// refreshing drives the top-bar spinner and pull-to-refresh indicator.
+	// fetching guards one refresh at a time; refreshing is the signal so a
+	// pull can set it before asking for the refresh.
+	refreshing *ui.Signal[bool]
+	fetching   bool
+
+	// newComments is how many comments the last successful refresh found
+	// that were not there before, and newAnchor the first of them in
+	// display order. jumpTo carries an anchor to the list watcher once its
+	// row exists.
+	newComments *ui.Signal[int]
+	newAnchor   int
+	jumpTo      *ui.Signal[int]
+}
+
+// newStoryDetail makes the model of one story or Focus page. The route's
+// story seeds the signal a refresh replaces.
+func newStoryDetail(a *App, tab *feedTab, story hn.Item) *storyDetail {
+	return &storyDetail{
+		app:         a,
+		tab:         tab,
+		story:       ui.NewSignalFunc(story, sameItem),
+		refreshing:  ui.NewSignal(false),
+		newComments: ui.NewSignal(0),
+		jumpTo:      ui.NewSignal(0),
+	}
+}
+
+// sameItem compares two items by their fields, including the kids list,
+// which makes hn.Item hold slices and so not comparable with ==.
+func sameItem(a, b hn.Item) bool {
+	return a.ID == b.ID &&
+		a.Deleted == b.Deleted &&
+		a.Type == b.Type &&
+		a.By == b.By &&
+		a.Time == b.Time &&
+		a.Text == b.Text &&
+		a.Dead == b.Dead &&
+		a.Parent == b.Parent &&
+		a.Poll == b.Poll &&
+		slices.Equal(a.Kids, b.Kids) &&
+		a.URL == b.URL &&
+		a.Score == b.Score &&
+		a.Title == b.Title &&
+		a.Descendants == b.Descendants
 }
 
 type storyRowKind uint8
@@ -114,6 +163,36 @@ func (a *App) storyView(d *storyDetail) {
 		}).Style(s.Grow(1)).Overscan(3).EstimatedRowHeight(200)
 		list.Scrollbars(false)
 		list.TrackScroll(d.scroll)
+		list.PullToRefresh(d.refreshing, func() { d.refresh() })
+		ui.Watch(func() int {
+			target := d.jumpTo.Get()
+			if target == 0 {
+				return -1
+			}
+			for i, r := range d.store.rows.Get() {
+				if r.Kind == threadRowComment && r.ID == target {
+					return i
+				}
+			}
+			return -1
+		}, func(index, _ int) {
+			if index < 0 {
+				return
+			}
+			list.ScrollTo(index, s.Start, ui.Smooth)
+			d.jumpTo.Set(0)
+		})
+		ui.Show(func() bool { return d.newComments.Get() > 0 }, func() {
+			ui.Row().Style(
+				s.Position(s.Absolute),
+				s.Top(10),
+				s.Left(0),
+				s.Right(0),
+				s.Justify(s.Center),
+			).Children(func() {
+				newCommentsPill(d)
+			})
+		})
 		ui.Show(func() bool { return d.scroll.Y() > backToTopAfter }, func() {
 			ui.Box().Style(
 				s.Position(s.Absolute),
@@ -127,8 +206,12 @@ func (a *App) storyView(d *storyDetail) {
 }
 
 func storyHeader(d *storyDetail, now time.Time) {
-	story := d.story
 	c := ui.Current()
+	ui.Dynamic(func() { storyHeaderBody(d, now, c) })
+}
+
+func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
+	story := d.story.Get()
 	target := storyTarget(story)
 	kicker := "HACKER NEWS"
 	if d.tab != nil {
@@ -298,6 +381,11 @@ func textToggleIcon(expanded *ui.Signal[bool]) ui.Element {
 }
 
 func focusContext(d *storyDetail) {
+	ui.Dynamic(func() { focusContextBody(d) })
+}
+
+func focusContextBody(d *storyDetail) {
+	story := d.story.Get()
 	ui.Column().Style(
 		s.Width(s.Fill),
 		s.Background(brandWash),
@@ -309,8 +397,8 @@ func focusContext(d *storyDetail) {
 			ui.Box().Style(s.Grow(1))
 			ui.Text("Hacker News").Style(metaText)
 		})
-		if d.story.Title != "" {
-			ui.Text(d.story.Title).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.MaxLines(2), s.LineHeight(1.32))
+		if story.Title != "" {
+			ui.Text(story.Title).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.MaxLines(2), s.LineHeight(1.32))
 		}
 	})
 }
