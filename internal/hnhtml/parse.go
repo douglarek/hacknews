@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 )
@@ -206,7 +207,123 @@ func (p *parser) flush() {
 	if len(runs) == 0 {
 		return
 	}
-	p.blocks = append(p.blocks, Block{Kind: p.kind, Runs: runs})
+	p.blocks = append(p.blocks, Block{Kind: p.kind, Runs: linkify(runs)})
+}
+
+// linkify splits plain runs at the URLs typed in them. HN usually wraps a
+// URL in an <a> element, but not when it was typed as text in a story or a
+// comment; those URLs are still meant to be followed. Links already in the
+// HTML and inline code are left as they are.
+func linkify(runs []Run) []Run {
+	out := make([]Run, 0, len(runs))
+	for _, run := range runs {
+		if run.Link != "" || run.Code {
+			out = append(out, run)
+			continue
+		}
+		text := run.Text
+		for {
+			start, end := nextBareURL(text)
+			if start < 0 {
+				break
+			}
+			if start > 0 {
+				plain := run
+				plain.Text = text[:start]
+				out = append(out, plain)
+			}
+			link := run
+			link.Text = text[start:end]
+			link.Link = resolveLink(link.Text)
+			out = append(out, link)
+			text = text[end:]
+		}
+		if text != "" {
+			plain := run
+			plain.Text = text
+			out = append(out, plain)
+		}
+	}
+	return out
+}
+
+// nextBareURL finds the first http or https URL in s, and returns its byte
+// range. A URL ends at whitespace, a quote, an angle bracket or a backtick,
+// and trailing sentence punctuation and unbalanced brackets do not belong
+// to it.
+func nextBareURL(s string) (start, end int) {
+	for i := 0; i < len(s); i++ {
+		if s[i] != 'h' && s[i] != 'H' {
+			continue
+		}
+		if i > 0 {
+			if r, _ := utf8.DecodeLastRuneInString(s[:i]); unicode.IsLetter(r) || unicode.IsDigit(r) {
+				continue
+			}
+		}
+		rest := s[i:]
+		prefix := 0
+		switch {
+		case hasPrefixFold(rest, "https://"):
+			prefix = len("https://")
+		case hasPrefixFold(rest, "http://"):
+			prefix = len("http://")
+		default:
+			continue
+		}
+		j := prefix
+		for j < len(rest) && !endsURL(rest[j]) {
+			j++
+		}
+		raw := trimURLPunct(rest[:j])
+		if len(raw) <= prefix {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" {
+			continue
+		}
+		return i, i + len(raw)
+	}
+	return -1, -1
+}
+
+func endsURL(c byte) bool {
+	return c <= ' ' || c == '<' || c == '>' || c == '"' || c == '`'
+}
+
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+}
+
+// trimURLPunct drops the punctuation a sentence puts around a URL: full
+// stops and commas at the end, and closing brackets that were opened
+// before the URL rather than inside it.
+func trimURLPunct(s string) string {
+	for len(s) > 0 {
+		last := s[len(s)-1]
+		switch last {
+		case '.', ',', ';', ':', '!', '?', '\'', '"':
+			s = s[:len(s)-1]
+		case ')', ']', '}':
+			var open byte
+			switch last {
+			case ')':
+				open = '('
+			case ']':
+				open = '['
+			case '}':
+				open = '{'
+			}
+			if strings.Count(s, string(open)) >= strings.Count(s, string(last)) {
+				return s
+			}
+			s = s[:len(s)-1]
+		default:
+			return s
+		}
+	}
+	return s
 }
 
 // normalize trims paragraph edges and merges adjacent runs with the same

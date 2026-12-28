@@ -26,9 +26,10 @@ type storyDetail struct {
 
 	store *threadStore
 
-	// textExpanded says whether the folded body of a text post shows whole.
-	// It lives with the page, so scrolling the header row out of the list
-	// and back keeps the reader's choice.
+	// textExpanded says whether the story's own text shows under its header.
+	// It stays folded until the reader asks for it, so every story header
+	// is the same height, and lives with the page so scrolling the header
+	// row out of the list and back keeps the reader's choice.
 	textExpanded *ui.Signal[bool]
 }
 
@@ -41,32 +42,6 @@ const (
 	storyRowComment
 	storyRowMore
 	storyRowEmpty
-)
-
-const (
-	// storyTextLines is how many lines of a text post's own body stay in
-	// the story header before it folds; the rest is one tap away.
-	storyTextLines = 6
-	// storyTextLineHeight is bodyText's 15 DIP at its 1.48 line height.
-	storyTextLineHeight = 15 * 1.48
-	// storyTextFoldedHeight is the folded height of a text post's body, so
-	// every long self post takes the same room above its discussion.
-	storyTextFoldedHeight = storyTextLines * storyTextLineHeight
-)
-
-var storyTextToggleStyle = s.Of(
-	s.Direction(s.Horizontal),
-	s.Width(s.Fill),
-	s.Align(s.Center),
-	s.Justify(s.Start),
-	s.Gap(4),
-	s.Padding(4, 0),
-	s.MinHeight(40),
-	s.Background(s.Transparent),
-	s.TextColor(brand),
-	s.Hover(s.Background(brand.Alpha(0.08))),
-	s.Pressed(s.Background(brand.Alpha(0.14))),
-	s.Cursor(s.CursorPointer),
 )
 
 type storyRow struct {
@@ -138,10 +113,16 @@ func storyHeader(d *storyDetail, now time.Time) {
 	if d.tab != nil {
 		kicker += " · " + strings.ToUpper(feedTabTitle(d.tab.feed))
 	}
+	hasText := story.HasText()
+	textOnButton := hasText && story.URL == ""
 	primaryLabel := locales.StoryReadArticle()
-	if story.URL == "" {
+	if story.URL == "" && !hasText {
 		primaryLabel = locales.StoryViewOnHN()
 	}
+	if d.textExpanded == nil {
+		d.textExpanded = ui.NewSignal(false)
+	}
+	expanded := d.textExpanded
 
 	ui.Column().Style(
 		s.Width(s.Fill),
@@ -175,19 +156,33 @@ func storyHeader(d *storyDetail, now time.Time) {
 		ui.Text(storyMetaLine(story, now, c.Locale())).Style(metaText, s.LineHeight(1.4))
 
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.PaddingTop(2)).Children(func() {
-			primary := primaryAction(primaryLabel, iconExternal, func() {
-				// A story submitted with a link to another Hacker News
-				// item opens that discussion here. Self posts keep
-				// View on HN going to the web page.
-				if story.URL != "" {
-					if path, ok := inAppLink(story.URL); ok {
-						d.app.router.Push(path)
-						return
+			var primary ui.Element
+			if textOnButton {
+				// A text post has no article to read: its main action
+				// opens the post's own text under the header.
+				primary = textToggleAction(expanded)
+			} else {
+				primary = primaryAction(primaryLabel, iconExternal, func() {
+					// A story submitted with a link to another Hacker News
+					// item opens that discussion here. Self posts keep
+					// View on HN going to the web page.
+					if story.URL != "" {
+						if path, ok := inAppLink(story.URL); ok {
+							d.app.router.Push(path)
+							return
+						}
 					}
-				}
-				c.OpenURL(target)
-			})
+					c.OpenURL(target)
+				})
+			}
 			primary.Style(s.Grow(1))
+
+			if hasText && !textOnButton {
+				// A link post that also carries text keeps its article as
+				// the main action; the text has an icon of its own in the
+				// same row, so the header keeps its height.
+				textToggleIcon(expanded)
+			}
 
 			share := iconAction(iconShare, locales.ActionShareStory(), func() {
 				if err := d.app.share(d.app.win, mygo.ShareOptions{URL: target, Title: story.Title}); err != nil {
@@ -211,75 +206,76 @@ func storyHeader(d *storyDetail, now time.Time) {
 			})
 		})
 
-		if story.HasText() {
-			d.storyText(hnhtml.Parse(story.Text))
+		if hasText {
+			// The body stays folded until asked for: everything below the
+			// action row waits for the reader, so a story header is the
+			// same height whatever its text.
+			ui.Show(expanded, func() {
+				body := ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
+				body.Children(func() { renderBlocks(hnhtml.Parse(story.Text)) })
+				body.Selectable()
+			})
 		}
 	})
 }
 
-// storyText draws a story's own text under its header. A long text folds to
-// storyTextFoldedHeight, with a fade and an expand control, so a text post
-// keeps its discussion near the top of the screen; a short text shows whole
-// and has no control. The body stays laid out whole inside the folded
-// viewport, so its size tells whether anything is hidden.
-func (d *storyDetail) storyText(blocks []hnhtml.Block) {
-	if d.textExpanded == nil {
-		d.textExpanded = ui.NewSignal(false)
-	}
-	expanded := d.textExpanded
-
-	var body ui.Element
-	overflowing := func() bool { return body.Size().Get().Height > storyTextFoldedHeight+0.5 }
-	ui.Column().Style(
-		s.Width(s.Fill),
-		s.When(func() bool { return !expanded.Get() },
-			s.MaxHeight(storyTextFoldedHeight),
-			s.Overflow(s.Clip),
-		),
-	).Children(func() {
-		body = ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
-		body.Children(func() { renderBlocks(blocks) })
-		body.Selectable()
-
-		// The fade covers the cut line and, having no handlers, lets
-		// presses through to the text beneath it.
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Left(0),
-			s.Right(0),
-			s.Bottom(0),
-			s.Height(36),
-			ui.GradientFill(ui.LinearGradient{From: brandWash.Alpha(0), To: brandWash, Angle: 180}),
-		).Hidden(func() bool { return expanded.Get() || !overflowing() })
-	})
-
-	ui.Show(func() bool { return expanded.Get() || overflowing() }, func() {
-		label := func() string {
-			if expanded.Get() {
-				return locales.StoryHideFullText()
-			}
-			return locales.StoryShowFullText()
+// textLabel names the control that folds or unfolds a story's own text.
+func textLabel(expanded *ui.Signal[bool]) func() string {
+	return func() string {
+		if expanded.Get() {
+			return locales.StoryHideFullText()
 		}
-		btn := ui.ButtonBase().
-			Label(label).
-			Style(storyTextToggleStyle).
-			OnClick(func() { expanded.Set(!expanded.Peek()) })
-		btn.Children(func() {
-			ui.Icon(iconChevronDown).Style(
-				s.Width(16),
-				s.Height(16),
-				s.TextColor(brand),
-				s.NoShrink(true),
-				s.Dynamic(func() s.Attr {
-					if expanded.Get() {
-						return s.Rotate(180)
-					}
-					return s.Attr{}
-				}),
-			)
-			ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(brand), s.NoWrap(true))
-		})
+		return locales.StoryShowFullText()
+	}
+}
+
+// textToggleAction is the main action of a text post: it opens the post's
+// text under the header and folds it away again.
+func textToggleAction(expanded *ui.Signal[bool]) ui.Element {
+	label := textLabel(expanded)
+	btn := ui.ButtonBase().
+		Label(label).
+		Style(primaryActionStyle).
+		OnClick(func() { expanded.Set(!expanded.Peek()) })
+	btn.Children(func() {
+		ui.Icon(iconChevronDown).Style(
+			s.Width(18),
+			s.Height(18),
+			s.NoShrink(true),
+			s.Dynamic(func() s.Attr {
+				if expanded.Get() {
+					return s.Rotate(180)
+				}
+				return s.Attr{}
+			}),
+		)
+		ui.Text(label).Style(s.FontSize(14.5), s.FontWeight(s.Semibold), s.NoWrap(true))
 	})
+	return btn
+}
+
+// textToggleIcon folds and unfolds the text of a link post that has some,
+// beside the Read article action it keeps.
+func textToggleIcon(expanded *ui.Signal[bool]) ui.Element {
+	label := textLabel(expanded)
+	btn := ui.ButtonBase().
+		Label(label).
+		Tooltip(label).
+		Style(storyIconButtonStyle).
+		OnClick(func() { expanded.Set(!expanded.Peek()) })
+	btn.Children(func() {
+		ui.Icon(iconText).Style(
+			s.Width(20),
+			s.Height(20),
+			s.Dynamic(func() s.Attr {
+				if expanded.Get() {
+					return s.TextColor(brand)
+				}
+				return s.Attr{}
+			}),
+		)
+	})
+	return btn
 }
 
 func discussionHeader(d *storyDetail) {
