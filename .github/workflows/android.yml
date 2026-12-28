@@ -152,6 +152,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      # gh release create runs git to check the tag and its target; keep a
+      # checkout here so the release job has a repository to ask.
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: hacknews-android
@@ -196,13 +199,14 @@ jobs:
 
           # Recreate the release, so the latest tag and its assets always belong
           # to this run. A stray tag left by an interrupted earlier run goes too.
-          gh release delete latest --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release delete latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true
           gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/latest" >/dev/null 2>&1 || true
           gh release create latest upload/* \
+            -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Rolling (${VERSION})" \
             --prerelease \
             --latest=false \
             --notes-file "$notes"
-          gh release view latest --json tagName,url,assets \
+          gh release view latest -R "$GITHUB_REPOSITORY" --json tagName,url,assets \
             --jq '"published \(.tagName): \(.url)\n" + ([.assets[].name] | join(", "))'
