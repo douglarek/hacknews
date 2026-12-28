@@ -38,6 +38,9 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      version_code: ${{ steps.version.outputs.version_code }}
     # Release signing comes from repository secrets:
     #   ANDROID_KEYSTORE_BASE64  base64 of the .jks/.keystore file
     #   ANDROID_KEYSTORE_PASSWORD
@@ -97,6 +100,26 @@ jobs:
           jq --arg keystore "$signing_dir/android.keystore" --arg alias "$ANDROID_KEY_ALIAS" \
             '.android.keystore = $keystore | .android.keyAlias = $alias' mygo.json > "$RUNNER_TEMP/mygo.signing.json"
           mv "$RUNNER_TEMP/mygo.signing.json" mygo.json
+      - name: Stamp the rolling version
+        id: version
+        # versionName carries the base version, the build time in UTC and the
+        # commit, as 0.1.0.20261228103000git.4e7d729. Android orders installs
+        # by versionCode, so it is derived from the build time: seconds since
+        # 2020-01-01 UTC, growing with every build and staying under Google
+        # Play's 2100000000 ceiling for the next sixty years. A newer build
+        # therefore always installs over an older one.
+        run: |
+          set -euo pipefail
+          base="$(jq -r '.version' mygo.json)"
+          stamp="$(date -u +%Y%m%d%H%M%S)"
+          version="${base}.${stamp}git.${GITHUB_SHA:0:7}"
+          code=$(( $(date -u +%s) - 1577836800 ))
+          jq --arg version "$version" --argjson code "$code" \
+            '.version = $version | .android.versionCode = $code' mygo.json > "$RUNNER_TEMP/mygo.version.json"
+          mv "$RUNNER_TEMP/mygo.version.json" mygo.json
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version_code=$code" >> "$GITHUB_OUTPUT"
+          echo "Rolling version $version (versionCode $code)" >> "$GITHUB_STEP_SUMMARY"
       - name: Build
         env:
           MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -136,29 +159,36 @@ jobs:
       - name: Replace the latest release with this build
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.android.outputs.version }}
+          VERSION_CODE: ${{ needs.android.outputs.version_code }}
         run: |
           set -euo pipefail
+          test -n "$VERSION"
+          test -n "$VERSION_CODE"
           apk="$(find release -name '*.apk' -print -quit)"
           aab="$(find release -name '*.aab' -print -quit)"
           test -n "$apk"
           test -n "$aab"
           mkdir -p upload
-          cp "$apk" upload/hacknews-latest.apk
-          cp "$aab" upload/hacknews-latest.aab
-          (cd upload && sha256sum hacknews-latest.apk hacknews-latest.aab > SHA256SUMS)
+          cp "$apk" "upload/hacknews-${VERSION}.apk"
+          cp "$aab" "upload/hacknews-${VERSION}.aab"
+          (cd upload && sha256sum "hacknews-${VERSION}.apk" "hacknews-${VERSION}.aab" > SHA256SUMS)
 
+          short="${GITHUB_SHA:0:7}"
           subject="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}" --jq '.commit.message | split("\n")[0]')"
           run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           notes="$RUNNER_TEMP/release-notes.md"
           {
-            echo "Rolling Android build of \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA}\`${subject:+ — $subject}."
+            echo "Rolling build \`${VERSION}\` from \`${GITHUB_REF_NAME}\` at [\`${short}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})${subject:+ — $subject}."
             echo
-            echo "Built by [workflow run #${GITHUB_RUN_NUMBER}](${run_url})."
+            echo "- Version: \`${VERSION}\`"
+            echo "- Android versionCode: \`${VERSION_CODE}\` (grows with every build, so a newer APK installs over an older one)"
+            echo "- Built by [workflow run #${GITHUB_RUN_NUMBER}](${run_url})"
             echo
             echo "| Asset | Use |"
             echo "| --- | --- |"
-            echo "| \`hacknews-latest.apk\` | Install on Android: \`adb install -r hacknews-latest.apk\` |"
-            echo "| \`hacknews-latest.aab\` | Android App Bundle |"
+            echo "| \`hacknews-${VERSION}.apk\` | Install on Android: \`adb install -r hacknews-${VERSION}.apk\` |"
+            echo "| \`hacknews-${VERSION}.aab\` | Android App Bundle |"
             echo "| \`SHA256SUMS\` | SHA-256 digests of both |"
             echo
             echo "The tag \`latest\` is a rolling tag: each green build on the default branch replaces this release and moves the tag to its commit."
@@ -170,7 +200,7 @@ jobs:
           gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/latest" >/dev/null 2>&1 || true
           gh release create latest upload/* \
             --target "$GITHUB_SHA" \
-            --title "Latest build" \
+            --title "Rolling (${VERSION})" \
             --prerelease \
             --latest=false \
             --notes-file "$notes"
