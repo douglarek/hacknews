@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"strconv"
 
 	"github.com/douglarek/hacknews/internal/hn"
@@ -47,22 +48,73 @@ func (a *App) shellView() {
 	})
 }
 
-// feedShell keeps the five feeds mounted and switches which one shows
-// with the bottom bar. Hidden pages keep their List, scroll position and
-// loaded rows, so switching tabs does not rebuild or refetch them.
+// feedShell keeps the five feeds mounted in one horizontal strip that
+// snaps a page at a time. A swipe moves to the neighboring feed, and the
+// bottom bar selects the page once it settles. Pages that do not overlap
+// the viewport are hidden, so they are neither painted nor read by
+// assistive technology nor present in test texts, but each keeps its
+// List, loaded rows and state.
 func (a *App) feedShell() {
+	c := ui.Current()
 	ui.Column().Style(pageStyle).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+		strip := ui.Row().ScrollSnap(s.SnapPaged).TrackScroll(a.pages).Scrollbars(false)
+		strip.Style(
+			s.Direction(s.Horizontal),
+			s.Width(s.Fill),
+			s.Grow(1),
+			s.Overflow(s.ScrollX),
+		).Children(func() {
 			for i, t := range a.feeds {
 				index, tab := i, t
-				pane := ui.Column().
-					Style(s.Width(s.Fill), s.Grow(1)).
-					Hidden(func() bool { return a.tab.Get() != index })
-				pane.Children(func() { a.feedView(tab) })
+				ui.Box().Style(
+					s.Width(func() float32 { return c.Size().Get().Width }),
+					s.Height(s.Fill),
+					s.NoShrink(true),
+					s.SnapAlign(s.Start),
+				).Children(func() {
+					ui.Column().
+						Style(s.Width(s.Fill), s.Height(s.Fill)).
+						Hidden(func() bool { return !a.feedPageShown(c, index) }).
+						Children(func() { a.feedView(tab) })
+				})
+			}
+		})
+		ui.Watch(func() int {
+			// A page is where the strip rests on a page boundary; while a
+			// finger drags it or it snaps, the bar keeps the page it had.
+			if a.pages.Scrolling() {
+				return -1
+			}
+			width := c.Size().Get().Width
+			if width <= 0 {
+				return -1
+			}
+			x := a.pages.X()
+			page := int(math.Round(float64(x / width)))
+			if page < 0 || page >= len(a.feeds) || math.Abs(float64(x)-float64(page)*float64(width)) > 0.5 {
+				return -1
+			}
+			return page
+		}, func(page, _ int) {
+			if page >= 0 && page != a.tab.Peek() {
+				a.tab.Set(page)
 			}
 		})
 		a.bottomBar()
 	})
+}
+
+// feedPageShown reports whether a feed's page overlaps the strip's
+// viewport. The half-DIP slack keeps a page whose edge only touches the
+// viewport hidden.
+func (a *App) feedPageShown(c *ui.Context, index int) bool {
+	width := c.Size().Get().Width
+	if width <= 0 {
+		return index == a.tab.Peek()
+	}
+	x := a.pages.X()
+	start := float32(index) * width
+	return x < start+width-0.5 && x+width > start+0.5
 }
 
 // bottomBar is the app's own five destinations. It uses HN orange for the
@@ -108,6 +160,9 @@ func (a *App) bottomBar() {
 				OnClick(func() {
 					if a.tab.Peek() != index {
 						a.tab.Set(index)
+						if width := ui.Current().Size().Get().Width; width > 0 {
+							a.pages.ScrollTo(float32(index)*width, 0)
+						}
 						return
 					}
 					if tab.list != nil {

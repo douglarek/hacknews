@@ -33,9 +33,13 @@ type storyRoute struct {
 // App is the reader's model: the five feeds, their shared router and the
 // stories routes refer to. Create it with New on the main thread.
 type App struct {
-	api    API
-	feeds  []*feedTab
-	tab    *ui.Signal[int]
+	api   API
+	feeds []*feedTab
+	tab   *ui.Signal[int]
+	// pages is where the horizontal strip of feed panes rests: swiping it
+	// moves to a neighboring feed, and tapping the bottom bar scrolls it to
+	// the chosen one.
+	pages  *ui.ScrollState
 	router *ui.Router
 	win    *mygo.Window
 	// rootActive follows whether the feed shell is the page in front. The
@@ -57,6 +61,7 @@ func New(api API) *App {
 	a := &App{
 		api:        api,
 		tab:        ui.NewSignal(0),
+		pages:      ui.NewScrollState(),
 		router:     ui.NewRouter("/"),
 		rootActive: ui.NewSignal(true),
 		stories:    make(map[int]storyRoute),
