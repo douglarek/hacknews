@@ -75,7 +75,7 @@ func (d *storyDetail) commentRow(n *commentNode) {
 	// room than replies for that.
 	padTop, padBottom, left := float32(12), float32(11), float32(8)
 	if n.depth == 0 {
-		padTop, padBottom, left = 16, 16, 16
+		padTop, padBottom, left = 16, 16, 0
 	}
 	ui.Row().Style(
 		s.Width(s.Fill),
@@ -110,6 +110,9 @@ func (d *storyDetail) commentRow(n *commentNode) {
 }
 
 func commentRails(depth int) {
+	// The rail column starts on the content inset, like the story header's
+	// text and a root comment's; it does not hug the edge of the screen.
+	ui.Box().Style(s.Width(contentInset), s.NoShrink(true))
 	levels := min(depth, commentRailDepth)
 	for level := range levels {
 		color := s.Palette.BorderStrong.Alpha(0.45)
@@ -255,6 +258,10 @@ func commentSkeleton() {
 func (d *storyDetail) moreRow(row threadRow) {
 	levels := min(row.Depth, commentRailDepth)
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch), s.Background(s.Palette.Background)).Children(func() {
+		if levels > 0 {
+			// A reply's rails start on the content inset, as in commentRow.
+			ui.Box().Style(s.Width(contentInset), s.NoShrink(true))
+		}
 		for level := range levels {
 			color := s.Palette.BorderStrong.Alpha(0.45)
 			if level == 0 {
