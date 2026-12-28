@@ -638,6 +638,30 @@ func (msgs Messages) StoryViewOnHN() string {
 	return Catalog.Format(msgs.locale, "storyViewOnHN", nil)
 }
 
+// StoryShowFullText says "Show full text"
+// in the language the app shows.
+func StoryShowFullText() string {
+	return Catalog.Say("storyShowFullText", nil)
+}
+
+// StoryShowFullText says "Show full text"
+// in the language of msgs.
+func (msgs Messages) StoryShowFullText() string {
+	return Catalog.Format(msgs.locale, "storyShowFullText", nil)
+}
+
+// StoryHideFullText says "Collapse text"
+// in the language the app shows.
+func StoryHideFullText() string {
+	return Catalog.Say("storyHideFullText", nil)
+}
+
+// StoryHideFullText says "Collapse text"
+// in the language of msgs.
+func (msgs Messages) StoryHideFullText() string {
+	return Catalog.Format(msgs.locale, "storyHideFullText", nil)
+}
+
 // StoryShareUnavailable says "Sharing isn't available here."
 // in the language the app shows.
 func StoryShareUnavailable() string {

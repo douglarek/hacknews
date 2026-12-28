@@ -25,6 +25,11 @@ type storyDetail struct {
 	focused     bool
 
 	store *threadStore
+
+	// textExpanded says whether the folded body of a text post shows whole.
+	// It lives with the page, so scrolling the header row out of the list
+	// and back keeps the reader's choice.
+	textExpanded *ui.Signal[bool]
 }
 
 type storyRowKind uint8
@@ -36,6 +41,32 @@ const (
 	storyRowComment
 	storyRowMore
 	storyRowEmpty
+)
+
+const (
+	// storyTextLines is how many lines of a text post's own body stay in
+	// the story header before it folds; the rest is one tap away.
+	storyTextLines = 6
+	// storyTextLineHeight is bodyText's 15 DIP at its 1.48 line height.
+	storyTextLineHeight = 15 * 1.48
+	// storyTextFoldedHeight is the folded height of a text post's body, so
+	// every long self post takes the same room above its discussion.
+	storyTextFoldedHeight = storyTextLines * storyTextLineHeight
+)
+
+var storyTextToggleStyle = s.Of(
+	s.Direction(s.Horizontal),
+	s.Width(s.Fill),
+	s.Align(s.Center),
+	s.Justify(s.Start),
+	s.Gap(4),
+	s.Padding(4, 0),
+	s.MinHeight(40),
+	s.Background(s.Transparent),
+	s.TextColor(brand),
+	s.Hover(s.Background(brand.Alpha(0.08))),
+	s.Pressed(s.Background(brand.Alpha(0.14))),
+	s.Cursor(s.CursorPointer),
 )
 
 type storyRow struct {
@@ -181,12 +212,73 @@ func storyHeader(d *storyDetail, now time.Time) {
 		})
 
 		if story.HasText() {
-			body := ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
-			body.Children(func() {
-				renderBlocks(hnhtml.Parse(story.Text))
-			})
-			body.Selectable()
+			d.storyText(hnhtml.Parse(story.Text))
 		}
+	})
+}
+
+// storyText draws a story's own text under its header. A long text folds to
+// storyTextFoldedHeight, with a fade and an expand control, so a text post
+// keeps its discussion near the top of the screen; a short text shows whole
+// and has no control. The body stays laid out whole inside the folded
+// viewport, so its size tells whether anything is hidden.
+func (d *storyDetail) storyText(blocks []hnhtml.Block) {
+	if d.textExpanded == nil {
+		d.textExpanded = ui.NewSignal(false)
+	}
+	expanded := d.textExpanded
+
+	var body ui.Element
+	overflowing := func() bool { return body.Size().Get().Height > storyTextFoldedHeight+0.5 }
+	ui.Column().Style(
+		s.Width(s.Fill),
+		s.When(func() bool { return !expanded.Get() },
+			s.MaxHeight(storyTextFoldedHeight),
+			s.Overflow(s.Clip),
+		),
+	).Children(func() {
+		body = ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
+		body.Children(func() { renderBlocks(blocks) })
+		body.Selectable()
+
+		// The fade covers the cut line and, having no handlers, lets
+		// presses through to the text beneath it.
+		ui.Box().Style(
+			s.Position(s.Absolute),
+			s.Left(0),
+			s.Right(0),
+			s.Bottom(0),
+			s.Height(36),
+			ui.GradientFill(ui.LinearGradient{From: brandWash.Alpha(0), To: brandWash, Angle: 180}),
+		).Hidden(func() bool { return expanded.Get() || !overflowing() })
+	})
+
+	ui.Show(func() bool { return expanded.Get() || overflowing() }, func() {
+		label := func() string {
+			if expanded.Get() {
+				return locales.StoryHideFullText()
+			}
+			return locales.StoryShowFullText()
+		}
+		btn := ui.ButtonBase().
+			Label(label).
+			Style(storyTextToggleStyle).
+			OnClick(func() { expanded.Set(!expanded.Peek()) })
+		btn.Children(func() {
+			ui.Icon(iconChevronDown).Style(
+				s.Width(16),
+				s.Height(16),
+				s.TextColor(brand),
+				s.NoShrink(true),
+				s.Dynamic(func() s.Attr {
+					if expanded.Get() {
+						return s.Rotate(180)
+					}
+					return s.Attr{}
+				}),
+			)
+			ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(brand), s.NoWrap(true))
+		})
 	})
 }
 

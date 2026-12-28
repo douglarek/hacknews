@@ -54,6 +54,8 @@
   "storyWindowThread": "Thread",
   "storyReadArticle": "Read article",
   "storyViewOnHN": "View on HN",
+  "storyShowFullText": "Show full text",
+  "storyHideFullText": "Collapse text",
   "storyShareUnavailable": "Sharing isn't available here.",
   "storyDiscussion": "Discussion",
   "storyDiscussionHint": "Tap the diagonal arrows on a comment to focus its branch at full width. The chevron folds it away.",
