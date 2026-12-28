@@ -30,6 +30,7 @@
   "feedPartialFailed": "{count} 篇故事未能加载。",
   "actionDismiss": "关闭提示",
   "actionBack": "返回",
+  "actionBackToTop": "回到顶部",
   "actionTryAgain": "重试",
   "actionReload": "重新加载",
   "actionRetry": "重试",

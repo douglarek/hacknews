@@ -31,6 +31,10 @@ type storyDetail struct {
 	// is the same height, and lives with the page so scrolling the header
 	// row out of the list and back keeps the reader's choice.
 	textExpanded *ui.Signal[bool]
+
+	// scroll follows the discussion list, so the back-to-top button can
+	// show once the reader is far enough down and return it to the top.
+	scroll *ui.ScrollState
 }
 
 type storyRowKind uint8
@@ -48,6 +52,11 @@ const (
 // this line.
 const contentInset = 18
 
+// backToTopAfter is how far down, in DIPs, the discussion must be before
+// the back-to-top button appears: a little less than one phone screen, so
+// the reader has lost the story header but can still see the comments.
+const backToTopAfter = 600
+
 type storyRow struct {
 	Key  string
 	Kind storyRowKind
@@ -58,6 +67,7 @@ func (a *App) storyView(d *storyDetail) {
 	c := ui.Current()
 	now := c.Now()
 	d.store = newThreadStore(a.api, c, d.roots, d.focusRootID)
+	d.scroll = ui.NewScrollState()
 	ui.OnCleanup(d.store.Close)
 
 	// The header, the discussion label and the thread's rows are one
@@ -103,6 +113,16 @@ func (a *App) storyView(d *storyDetail) {
 			}
 		}).Style(s.Grow(1)).Overscan(3).EstimatedRowHeight(200)
 		list.Scrollbars(false)
+		list.TrackScroll(d.scroll)
+		ui.Show(func() bool { return d.scroll.Y() > backToTopAfter }, func() {
+			ui.Box().Style(
+				s.Position(s.Absolute),
+				s.Right(contentInset),
+				s.Bottom(24),
+			).Children(func() {
+				backToTopButton(func() { list.ScrollTo(0, s.Start, ui.Smooth) })
+			})
+		})
 	})
 }
 
