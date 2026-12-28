@@ -167,6 +167,13 @@ func (d *storyDetail) applyRefresh(fresh hn.Item, storyErr error, comments []ref
 	}
 	s.sync()
 	count := len(newIDs)
+	if d.focusRootID == 0 && fresh.Descendants > oldStory.Descendants {
+		// The story's own count also includes comments under branches that
+		// were not loaded or were skipped here, so it is the total the
+		// reader is told about; the anchor below is the first one we can
+		// actually open and scroll to.
+		count = max(count, fresh.Descendants-oldStory.Descendants)
+	}
 	anchor := 0
 	if count > 0 {
 		anchor = s.firstNewComment(newIDs)
@@ -181,7 +188,7 @@ func (d *storyDetail) applyRefresh(fresh hn.Item, storyErr error, comments []ref
 	switch {
 	case failed > 0:
 		s.c.Toast(locales.StoryRefreshPartial())
-	case count > 0:
+	case count > 0 && anchor != 0:
 		s.c.Toast(locales.StoryRefreshedNew(count))
 	default:
 		s.c.Toast(locales.StoryRefreshed())

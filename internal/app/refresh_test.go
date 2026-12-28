@@ -44,7 +44,10 @@ func TestStoryRefreshUpdatesInPlace(t *testing.T) {
 	}
 	updatedStory := story
 	updatedStory.Score = 400
-	updatedStory.Descendants = 30
+	// The story's count grew by four, while only two of the new comments
+	// sit in branches this page has loaded: the prompt reports all four,
+	// and the anchor is the first one it can actually open.
+	updatedStory.Descendants = 28
 	updatedStory.Kids = append(slices.Clone(story.Kids), 20)
 	api.addItems(updatedRoot2, reply, newRoot, updatedStory)
 
@@ -52,19 +55,19 @@ func TestStoryRefreshUpdatesInPlace(t *testing.T) {
 	waitFor(t, tt, "refresh to finish", func() bool { return !d.refreshing.Peek() })
 	waitFor(t, tt, "edited comment", func() bool { return tt.HasText("Root two edited.") })
 	waitFor(t, tt, "fresh score", func() bool { return tt.HasText("400 points") })
-	if !tt.HasText("30 comments") {
+	if !tt.HasText("28 comments") {
 		t.Errorf("story comment count did not update: %v", tt.Texts())
 	}
 	if !rootOne.collapsed.Peek() || tt.HasText("Root one with") {
 		t.Error("folded root one reopened on refresh")
 	}
-	if got := d.newComments.Peek(); got != 2 {
-		t.Fatalf("new comments = %d, want 2", got)
+	if got := d.newComments.Peek(); got != 4 {
+		t.Fatalf("new comments = %d, want 4", got)
 	}
 	if d.newAnchor != 19 {
 		t.Fatalf("new anchor = %d, want 19", d.newAnchor)
 	}
-	if !tt.HasText(locales.StoryRefreshedNew(2)) {
+	if !tt.HasText(locales.StoryRefreshedNew(4)) {
 		t.Errorf("refresh toast missing: %v", tt.Texts())
 	}
 	if got := api.freshItemCalls[story.ID]; got != 1 {
@@ -83,12 +86,12 @@ func TestStoryRefreshUpdatesInPlace(t *testing.T) {
 		t.Errorf("edited root two rev = %d, want 1", got)
 	}
 
-	if err := tt.Click(locales.StoryNewComments(2)); err != nil {
+	if err := tt.Click(locales.StoryNewComments(4)); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, "jump to first new comment to settle", func() bool { return d.jumpTo.Peek() == 0 })
 	waitFor(t, tt, "new reply shown", func() bool { return tt.HasText("Brand new reply.") })
-	if tt.HasExactText(locales.StoryNewComments(2)) {
+	if tt.HasExactText(locales.StoryNewComments(4)) {
 		t.Error("new-comments pill stays after it was used")
 	}
 	if u := tt.Untracked(); len(u) > 0 {
