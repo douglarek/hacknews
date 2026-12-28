@@ -56,6 +56,7 @@
   "storyNoComments": "暂无评论",
   "storyNoCommentsBody": "来发表 HN 上的第一条评论吧。",
   "storyMissing": "这个故事已不可用。",
+  "storyLoadFailed": "无法加载这个故事",
   "storyFocusKicker": "专注阅读",
   "commentOp": "楼主",
   "commentLevel": "第 {level} 层",

@@ -144,7 +144,18 @@ func storyHeader(d *storyDetail, now time.Time) {
 		ui.Text(storyMetaLine(story, now, c.Locale())).Style(metaText, s.LineHeight(1.4))
 
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.PaddingTop(2)).Children(func() {
-			primary := primaryAction(primaryLabel, iconExternal, func() { c.OpenURL(target) })
+			primary := primaryAction(primaryLabel, iconExternal, func() {
+				// A story submitted with a link to another Hacker News
+				// item opens that discussion here. Self posts keep
+				// View on HN going to the web page.
+				if story.URL != "" {
+					if path, ok := inAppLink(story.URL); ok {
+						d.app.router.Push(path)
+						return
+					}
+				}
+				c.OpenURL(target)
+			})
 			primary.Style(s.Grow(1))
 
 			share := iconAction(iconShare, locales.ActionShareStory(), func() {

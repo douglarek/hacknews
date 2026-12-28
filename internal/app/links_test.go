@@ -1,0 +1,344 @@
+package app
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/douglarek/hacknews/internal/hn"
+	"github.com/douglarek/hacknews/internal/locales"
+	"github.com/egoist/mygo/ui"
+)
+
+func TestInAppLinks(t *testing.T) {
+	tests := []struct {
+		raw  string
+		path string
+		ok   bool
+	}{
+		{"https://news.ycombinator.com/item?id=42923870", "/story/42923870", true},
+		{"http://news.ycombinator.com/item?id=42", "/story/42", true},
+		{"https://news.ycombinator.com/item?id=42923870#42924000", "/story/42923870/thread/42924000", true},
+		{"https://news.ycombinator.com/item?id=42#42", "/story/42", true},
+		{"https://news.ycombinator.com/user?id=pg", "", false},
+		{"https://example.com/item?id=42", "", false},
+		{"mailto:pg@example.com", "", false},
+		{"", "", false},
+	}
+	for _, tt := range tests {
+		path, ok := inAppLink(tt.raw)
+		if ok != tt.ok || path != tt.path {
+			t.Errorf("inAppLink(%q) = %q, %v; want %q, %v", tt.raw, path, ok, tt.path, tt.ok)
+		}
+	}
+}
+
+// linkedFixture builds a feed with one story (100) whose only comment links
+// to a story that is not in the feed (200), a comment permalink (400, posted
+// to story 300), a comment anchored in story 300 (#301), a flaky story
+// (500, failing until its failure is cleared) and an outside link. None of
+// the linked stories is in the feed, so every one of them exercises the
+// loader, and story 300 and 500 never load unless a link names them.
+func linkedFixture(t *testing.T, feedStoryURL string) (*App, *fakeAPI, hn.Item) {
+	t.Helper()
+	api := newFakeAPI()
+	story := hn.Item{
+		ID:          100,
+		Type:        "story",
+		By:          "pg",
+		Time:        testNow.Add(-2 * time.Hour).Unix(),
+		Title:       "Feed story about links",
+		URL:         feedStoryURL,
+		Score:       120,
+		Descendants: 1,
+		Kids:        []int{1},
+	}
+	comment := hn.Item{
+		ID:     1,
+		Type:   "comment",
+		Parent: 100,
+		By:     "alice",
+		Time:   testNow.Add(-time.Hour).Unix(),
+		Text: `<p>Try <a href="https://news.ycombinator.com/item?id=200">this thread</a>, ` +
+			`<a href="https://news.ycombinator.com/item?id=400">this comment</a>, ` +
+			`<a href="https://news.ycombinator.com/item?id=300#301">this reply</a>, ` +
+			`<a href="https://news.ycombinator.com/item?id=500">a flaky link</a>, ` +
+			`or <a href="https://example.com/outside">the outside link</a>.</p>`,
+	}
+	linked := hn.Item{
+		ID: 200, Type: "story", By: "bob", Time: testNow.Add(-3 * time.Hour).Unix(),
+		Title: "Linked story from a comment", URL: "https://example.org/article",
+		Score: 42, Descendants: 1, Kids: []int{201},
+	}
+	linkedReply := hn.Item{
+		ID: 201, Type: "comment", Parent: 200, By: "carol",
+		Time: testNow.Add(-3 * time.Hour).Unix(), Text: "<p>Reply under the linked story.</p>",
+	}
+	anchorStory := hn.Item{
+		ID: 300, Type: "story", By: "dave", Time: testNow.Add(-4 * time.Hour).Unix(),
+		Title: "Story with anchored comment", URL: "https://example.net/post",
+		Score: 10, Descendants: 2, Kids: []int{301, 302},
+	}
+	anchor := hn.Item{
+		ID: 301, Type: "comment", Parent: 300, By: "erin",
+		Time: testNow.Add(-4 * time.Hour).Unix(), Text: "<p>The anchored comment.</p>",
+	}
+	sibling := hn.Item{
+		ID: 302, Type: "comment", Parent: 300, By: "frank",
+		Time: testNow.Add(-4 * time.Hour).Unix(), Text: "<p>The sibling comment.</p>",
+	}
+	permalink := hn.Item{
+		ID: 400, Type: "comment", Parent: 300, By: "grace",
+		Time: testNow.Add(-4 * time.Hour).Unix(), Text: "<p>The permalinked comment.</p>",
+	}
+	flaky := hn.Item{
+		ID: 500, Type: "story", By: "heidi", Time: testNow.Add(-5 * time.Hour).Unix(),
+		Title: "Recovered story", URL: "https://example.com/recovered",
+		Score: 7, Descendants: 1, Kids: []int{501},
+	}
+	flakyReply := hn.Item{
+		ID: 501, Type: "comment", Parent: 500, By: "ivan",
+		Time: testNow.Add(-5 * time.Hour).Unix(), Text: "<p>Recovered comment.</p>",
+	}
+	api.addItems(story, comment, linked, linkedReply, anchorStory, anchor, sibling, permalink, flaky, flakyReply)
+	api.failItem(500, errors.New("offline"))
+	api.addFeed(hn.FeedTop, 100)
+	a := newTestApp(api)
+	t.Cleanup(func() {
+		for _, tab := range a.feeds {
+			tab.model.Close()
+		}
+	})
+	return a, api, story
+}
+
+// openLinkedFixture opens story 100 from the Top feed and waits for its
+// comment, whose links the tests click.
+func openLinkedFixture(t *testing.T, a *App, tt *ui.Tester, story hn.Item, commentText string) {
+	t.Helper()
+	waitFor(t, tt, "top feed", func() bool { return a.feeds[0].model.status.Peek() == feedReady })
+	tt.Frame()
+	if err := tt.Click(feedStoryLabel(story)); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "story page with its comment", func() bool { return tt.HasText(commentText) })
+}
+
+func TestCommentLinkOpensStoryInApp(t *testing.T) {
+	a, api, story := linkedFixture(t, "https://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+
+	if err := tt.Click("this thread"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "linked story", func() bool {
+		return tt.HasText("Linked story from a comment") && tt.HasText("Reply under the linked story.")
+	})
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Errorf("the HN link left the app: opened %v", got)
+	}
+	for _, want := range []string{"Linked story from a comment", "42 points", "Discussion", "Back"} {
+		if !tt.HasText(want) {
+			t.Errorf("linked story page is missing %q: %v", want, tt.Texts())
+		}
+	}
+	if tt.HasText("Feed story about links") || tt.HasText("Best") {
+		t.Errorf("linked story page shows the feed or the page beneath it: %v", tt.Texts())
+	}
+	route, ok := a.stories[200]
+	if !ok || route.tab != nil || route.story.Title != "Linked story from a comment" {
+		t.Errorf("linked story was not remembered as a linked page: %+v, %v", route, ok)
+	}
+	api.mu.Lock()
+	calls := api.itemCalls[201]
+	api.mu.Unlock()
+	if calls == 0 {
+		t.Errorf("linked story's comment was not fetched from the API")
+	}
+
+	if err := tt.Click("Back"); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "back on the story that held the link", func() bool {
+		return tt.HasText("Feed story about links") && tt.HasText("this thread")
+	})
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read outside bindings: %v", u)
+	}
+	if e := tt.StaticEffects(); len(e) > 0 {
+		t.Errorf("effects that read no signal: %v", e)
+	}
+}
+
+func TestCommentLinkToCommentOpensFocusedThread(t *testing.T) {
+	a, _, story := linkedFixture(t, "https://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+
+	if err := tt.Click("this comment"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "focused comment thread", func() bool {
+		return tt.HasText("The permalinked comment.") && tt.HasText("FOCUSED THREAD")
+	})
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Errorf("the comment permalink left the app: opened %v", got)
+	}
+	for _, want := range []string{"The permalinked comment.", "FOCUSED THREAD", "Story with anchored comment", "Thread", "Back"} {
+		if !tt.HasText(want) {
+			t.Errorf("focused thread is missing %q: %v", want, tt.Texts())
+		}
+	}
+	if tt.HasText("The sibling comment.") {
+		t.Errorf("a comment link showed the whole story instead of focusing the linked comment: %v", tt.Texts())
+	}
+
+	if err := tt.Click("Back"); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "back on the story that held the link", func() bool {
+		return tt.HasText("Feed story about links") && tt.HasText("this comment")
+	})
+}
+
+func TestCommentLinkWithAnchorOpensFocusedThread(t *testing.T) {
+	a, _, story := linkedFixture(t, "https://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+
+	if err := tt.Click("this reply"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "anchored comment thread", func() bool {
+		return tt.HasText("The anchored comment.") && tt.HasText("FOCUSED THREAD")
+	})
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Errorf("the anchored HN link left the app: opened %v", got)
+	}
+	for _, want := range []string{"The anchored comment.", "Story with anchored comment", "Thread"} {
+		if !tt.HasText(want) {
+			t.Errorf("anchored thread is missing %q: %v", want, tt.Texts())
+		}
+	}
+	if tt.HasText("The sibling comment.") {
+		t.Errorf("the anchored thread shows a comment outside the anchor: %v", tt.Texts())
+	}
+}
+
+func TestOutsideLinkStillOpensBrowser(t *testing.T) {
+	a, _, story := linkedFixture(t, "https://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+
+	if err := tt.Click("the outside link"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.OpenedURLs(); len(got) == 0 || got[len(got)-1] != "https://example.com/outside" {
+		t.Errorf("outside link opened %v, want https://example.com/outside", got)
+	}
+	if !tt.HasText("Feed story about links") || tt.HasText("Linked story from a comment") {
+		t.Errorf("clicking an outside link changed the page inside the app: %v", tt.Texts())
+	}
+}
+
+func TestLinkedStoryFailureCanBeRetried(t *testing.T) {
+	a, api, story := linkedFixture(t, "https://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+
+	if err := tt.Click("a flaky link"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "failed linked story", func() bool {
+		return tt.HasText(locales.StoryLoadFailed()) && tt.HasText("Try again")
+	})
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Errorf("a failing HN link left the app: opened %v", got)
+	}
+	if !tt.HasText("Couldn't reach Hacker News. Check your connection and try again.") {
+		t.Errorf("linked story failure does not explain itself: %v", tt.Texts())
+	}
+
+	api.failItem(500, nil)
+	if err := tt.Click("Try again"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "recovered linked story", func() bool {
+		return tt.HasText("Recovered story") && tt.HasText("Recovered comment.")
+	})
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Errorf("retrying the linked story left the app: opened %v", got)
+	}
+}
+
+func TestLinkedStoryMissing(t *testing.T) {
+	api := newFakeAPI()
+	story := hn.Item{
+		ID: 100, Type: "story", By: "pg", Time: testNow.Add(-time.Hour).Unix(),
+		Title: "Feed story with a dead link", URL: "https://example.com/post",
+		Score: 3, Descendants: 1, Kids: []int{1},
+	}
+	comment := hn.Item{
+		ID: 1, Type: "comment", Parent: 100, By: "alice", Time: testNow.Add(-time.Hour).Unix(),
+		Text: `<p>Gone: <a href="https://news.ycombinator.com/item?id=999">deleted thread</a>.</p>`,
+	}
+	api.addItems(story, comment)
+	api.addFeed(hn.FeedTop, 100)
+	a := newTestApp(api)
+	t.Cleanup(func() {
+		for _, tab := range a.feeds {
+			tab.model.Close()
+		}
+	})
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "Gone: deleted thread.")
+
+	if err := tt.Click("deleted thread"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "missing linked story", func() bool { return tt.HasText(locales.StoryMissing()) })
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Errorf("a missing HN link left the app: opened %v", got)
+	}
+	if tt.HasText("Try again") {
+		t.Errorf("a missing item offers a retry that cannot succeed: %v", tt.Texts())
+	}
+	if err := tt.Click("Back"); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "back on the story that held the link", func() bool {
+		return tt.HasText("Feed story with a dead link")
+	})
+}
+
+func TestStoryReadArticleHNLinkOpensInApp(t *testing.T) {
+	a, _, story := linkedFixture(t, "https://news.ycombinator.com/item?id=200")
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+
+	if err := tt.Click("Read article"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "linked story from the main action", func() bool {
+		return tt.HasText("Linked story from a comment") && tt.HasText("Reply under the linked story.")
+	})
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Errorf("Read article on an HN link left the app: opened %v", got)
+	}
+	if !tt.HasText("Discussion") {
+		t.Errorf("in-app linked story has no discussion page: %v", tt.Texts())
+	}
+	if err := tt.Click("Back"); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "back on the story with the HN URL", func() bool {
+		return tt.HasText("Feed story about links") && tt.HasText("Read article")
+	})
+}

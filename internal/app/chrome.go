@@ -17,22 +17,22 @@ func (a *App) shellView() {
 		a.router.View(func(r *ui.Route) {
 			switch {
 			case r.Match("/story/{story}/thread/{comment}"):
-				r.Title(locales.StoryWindowThread)
 				story, err := strconv.Atoi(r.Param("story"))
 				comment, commentErr := strconv.Atoi(r.Param("comment"))
 				if err != nil || commentErr != nil || story <= 0 || comment <= 0 {
+					r.Title(locales.StoryWindowThread)
 					a.missingStoryPage()
 					return
 				}
-				a.storyPage(story, comment)
+				a.storyPage(r, story, comment)
 			case r.Match("/story/{story}"):
-				r.Title(locales.StoryWindowDiscussion)
 				story, err := strconv.Atoi(r.Param("story"))
 				if err != nil || story <= 0 {
+					r.Title(locales.StoryWindowDiscussion)
 					a.missingStoryPage()
 					return
 				}
-				a.storyPage(story, 0)
+				a.storyPage(r, story, 0)
 			case r.Match("/"):
 				r.Title(func() string {
 					return feedWindowTitle(a.feeds[a.tab.Get()].feed)
@@ -176,11 +176,23 @@ func tabIcon(feed hn.Feed) *ui.SVG {
 
 // storyPage is one story route. With a comment id it starts at that
 // comment in Focus mode; otherwise it shows the story's own discussion.
-func (a *App) storyPage(storyID, commentID int) {
-	route, ok := a.stories[storyID]
-	if !ok || storyID <= 0 {
+// Stories the reader reached from the feed are already in App.stories; an
+// item named only by a link is loaded here, then shown the same way.
+func (a *App) storyPage(r *ui.Route, storyID, commentID int) {
+	if storyID <= 0 {
+		r.Title(locales.StoryWindowDiscussion)
 		a.missingStoryPage()
 		return
+	}
+	route, ok := a.stories[storyID]
+	if !ok {
+		a.linkedStoryPage(r, storyID, commentID)
+		return
+	}
+	if commentID > 0 {
+		r.Title(locales.StoryWindowThread)
+	} else {
+		r.Title(locales.StoryWindowDiscussion)
 	}
 	d := &storyDetail{
 		app:   a,
@@ -201,19 +213,25 @@ func (a *App) storyPage(storyID, commentID int) {
 
 func (a *App) missingStoryPage() {
 	a.pageWithTopBar(locales.StoryWindowDiscussion, func() {
-		ui.Column().
-			Style(
-				s.Width(s.Fill),
-				s.Height(s.Fill),
-				s.Align(s.Center),
-				s.Justify(s.Center),
-				s.Padding(32, 32),
-			).
-			Children(func() {
-				ui.Icon(iconCloudOff).Style(s.Width(40), s.Height(40), s.TextColor(s.Palette.TextMuted))
-				ui.Text(locales.StoryMissing()).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
-			})
+		missingStoryBody()
 	})
+}
+
+// missingStoryBody is what a story route shows when its item cannot be
+// found: an id that names no item, or a link to one that is gone.
+func missingStoryBody() {
+	ui.Column().
+		Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			s.Padding(32, 32),
+		).
+		Children(func() {
+			ui.Icon(iconCloudOff).Style(s.Width(40), s.Height(40), s.TextColor(s.Palette.TextMuted))
+			ui.Text(locales.StoryMissing()).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+		})
 }
 
 // pageWithTopBar stacks the app's own top bar over a page. It exists only

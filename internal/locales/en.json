@@ -60,6 +60,7 @@
   "storyNoComments": "No comments yet",
   "storyNoCommentsBody": "Be the first to start the conversation on Hacker News.",
   "storyMissing": "This story is no longer available.",
+  "storyLoadFailed": "Couldn't load this story",
   "storyFocusKicker": "FOCUSED THREAD",
   "commentOp": "OP",
   "commentLevel": "Level {level}",

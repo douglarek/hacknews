@@ -349,7 +349,14 @@ func addRuns(runs []hnhtml.Run) {
 		var el ui.Element
 		var attrs []s.Attr
 		if run.Link != "" {
-			el = ui.Link(run.Text, run.Link)
+			// A Hacker News item link belongs in this app: hand its
+			// router path to Link, which opens that page instead of
+			// sending the reader to the browser.
+			href := run.Link
+			if path, ok := inAppLink(run.Link); ok {
+				href = path
+			}
+			el = ui.Link(run.Text, href)
 			if !strings.ContainsAny(run.Text, " \t\n") {
 				// A URL shown as its own label has no spaces to wrap at.
 				attrs = append(attrs, s.BreakAll(true))

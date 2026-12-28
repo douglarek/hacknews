@@ -710,6 +710,18 @@ func (msgs Messages) StoryMissing() string {
 	return Catalog.Format(msgs.locale, "storyMissing", nil)
 }
 
+// StoryLoadFailed says "Couldn't load this story"
+// in the language the app shows.
+func StoryLoadFailed() string {
+	return Catalog.Say("storyLoadFailed", nil)
+}
+
+// StoryLoadFailed says "Couldn't load this story"
+// in the language of msgs.
+func (msgs Messages) StoryLoadFailed() string {
+	return Catalog.Format(msgs.locale, "storyLoadFailed", nil)
+}
+
 // StoryFocusKicker says "FOCUSED THREAD"
 // in the language the app shows.
 func StoryFocusKicker() string {
