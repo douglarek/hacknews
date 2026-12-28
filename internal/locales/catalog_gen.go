@@ -674,30 +674,6 @@ func (msgs Messages) StoryShareUnavailable() string {
 	return Catalog.Format(msgs.locale, "storyShareUnavailable", nil)
 }
 
-// StoryDiscussion says "Discussion"
-// in the language the app shows.
-func StoryDiscussion() string {
-	return Catalog.Say("storyDiscussion", nil)
-}
-
-// StoryDiscussion says "Discussion"
-// in the language of msgs.
-func (msgs Messages) StoryDiscussion() string {
-	return Catalog.Format(msgs.locale, "storyDiscussion", nil)
-}
-
-// StoryDiscussionHint says "Tap the diagonal arrows on a comment to focus its branch at full width. The chevron folds it away."
-// in the language the app shows.
-func StoryDiscussionHint() string {
-	return Catalog.Say("storyDiscussionHint", nil)
-}
-
-// StoryDiscussionHint says "Tap the diagonal arrows on a comment to focus its branch at full width. The chevron folds it away."
-// in the language of msgs.
-func (msgs Messages) StoryDiscussionHint() string {
-	return Catalog.Format(msgs.locale, "storyDiscussionHint", nil)
-}
-
 // StoryNoComments says "No comments yet"
 // in the language the app shows.
 func StoryNoComments() string {

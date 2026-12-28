@@ -46,13 +46,13 @@ func storyTextTester(t *testing.T, story hn.Item) *ui.Tester {
 	return newStoryTester(t, d, 4000)
 }
 
-// discussionY returns the top of the discussion header, which follows the
-// story header: its position is the story header's height.
-func discussionY(t *testing.T, tt *ui.Tester) float32 {
+// commentsY returns the top of the empty-comments notice, which follows the
+// story header in these fixtures: its position is the story header's height.
+func commentsY(t *testing.T, tt *ui.Tester) float32 {
 	t.Helper()
-	r, ok := tt.Find(locales.StoryDiscussion())
+	r, ok := tt.Find(locales.StoryNoComments())
 	if !ok {
-		t.Fatalf("no discussion header among %v", tt.Texts())
+		t.Fatalf("no comments notice among %v", tt.Texts())
 	}
 	return r.Y
 }
@@ -67,7 +67,7 @@ func TestStoryTextWaitsBehindMainAction(t *testing.T) {
 	if tt.HasText(locales.StoryHideFullText()) {
 		t.Error("a folded text already offers to collapse")
 	}
-	folded := discussionY(t, tt)
+	folded := commentsY(t, tt)
 
 	if err := tt.Click(locales.StoryShowFullText()); err != nil {
 		t.Fatal(err)
@@ -76,9 +76,9 @@ func TestStoryTextWaitsBehindMainAction(t *testing.T) {
 		return tt.HasText(locales.StoryHideFullText()) && tt.HasText("Paragraph 1 of the self post")
 	})
 	tt.Frame()
-	expanded := discussionY(t, tt)
+	expanded := commentsY(t, tt)
 	if expanded <= folded+100 {
-		t.Errorf("expanding the text did not grow the header: discussion moved from %.1f to %.1f", folded, expanded)
+		t.Errorf("expanding the text did not grow the header: the comments moved from %.1f to %.1f", folded, expanded)
 	}
 	if !tt.HasText("Paragraph 12 of the self post") {
 		t.Errorf("the expanded text does not show its end: %v", tt.Texts())
@@ -91,7 +91,7 @@ func TestStoryTextWaitsBehindMainAction(t *testing.T) {
 		return tt.HasText(locales.StoryShowFullText()) && !tt.HasText("Paragraph 1 of the self post")
 	})
 	tt.Frame()
-	if again := discussionY(t, tt); math.Abs(float64(again-folded)) > 1 {
+	if again := commentsY(t, tt); math.Abs(float64(again-folded)) > 1 {
 		t.Errorf("folding the text again left the header at %.1f, want %.1f", again, folded)
 	}
 	if u := tt.Untracked(); len(u) > 0 {
@@ -105,9 +105,9 @@ func TestStoryTextWaitsBehindMainAction(t *testing.T) {
 func TestStoryHeaderHeightIgnoresText(t *testing.T) {
 	y := func(url string, paragraphs int) float32 {
 		tt := storyTextTester(t, storyWithText(url, paragraphs))
-		waitFor(t, tt, "story header", func() bool { return tt.HasText(locales.StoryDiscussion()) })
+		waitFor(t, tt, "story header", func() bool { return tt.HasText(locales.StoryNoComments()) })
 		tt.Frame()
-		return discussionY(t, tt)
+		return commentsY(t, tt)
 	}
 	// Text posts: no text, a short text and a long text put the discussion
 	// in the same place, because none of the text shows until asked for.

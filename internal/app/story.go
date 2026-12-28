@@ -38,7 +38,6 @@ type storyRowKind uint8
 const (
 	storyRowStory storyRowKind = iota
 	storyRowFocusContext
-	storyRowDiscussion
 	storyRowComment
 	storyRowMore
 	storyRowEmpty
@@ -62,12 +61,11 @@ func (a *App) storyView(d *storyDetail) {
 	// view are made.
 	rows := ui.NewMemoFunc(func() []storyRow {
 		threadRows := d.store.rows.Get()
-		out := make([]storyRow, 0, len(threadRows)+3)
+		out := make([]storyRow, 0, len(threadRows)+2)
 		if d.focused {
 			out = append(out, storyRow{Key: "story", Kind: storyRowFocusContext})
 		} else {
 			out = append(out, storyRow{Key: "story", Kind: storyRowStory})
-			out = append(out, storyRow{Key: "discussion", Kind: storyRowDiscussion})
 		}
 		for _, r := range threadRows {
 			kind := storyRowComment
@@ -89,8 +87,6 @@ func (a *App) storyView(d *storyDetail) {
 				storyHeader(d, now)
 			case storyRowFocusContext:
 				focusContext(d)
-			case storyRowDiscussion:
-				discussionHeader(d)
 			case storyRowComment:
 				if n, ok := d.store.nodes[r.Row.ID]; ok {
 					d.commentRow(n)
@@ -276,25 +272,6 @@ func textToggleIcon(expanded *ui.Signal[bool]) ui.Element {
 		)
 	})
 	return btn
-}
-
-func discussionHeader(d *storyDetail) {
-	n := commentTotal(d.story)
-	ui.Column().Style(
-		s.Width(s.Fill),
-		s.Background(s.Palette.Background),
-		s.Padding(16, 16, 10, 16),
-		s.Gap(4),
-	).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Text(locales.StoryDiscussion()).Style(s.FontSize(17), s.FontWeight(s.Bold))
-			ui.Text(locales.FeedComments(n)).Style(metaText)
-		})
-		if n > 0 {
-			ui.Text(locales.StoryDiscussionHint()).
-				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.4))
-		}
-	})
 }
 
 func focusContext(d *storyDetail) {

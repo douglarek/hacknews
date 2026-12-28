@@ -67,8 +67,6 @@ func TestStoryHeaderCommentsAndRichText(t *testing.T) {
 		"Show HN: A native Hacker News reader for Android, written in Go",
 		"github.com", "342 points", "by pg", "5h ago", "24 comments",
 		"Read article", "Share story", "More story actions",
-		"Discussion",
-		"Tap the diagonal arrows on a comment to focus its branch at full width.",
 		"Root one with", "italic", "a link", "go test ./...", "inline()",
 		"Root two text.", "OP", "3h ago",
 	} {
@@ -330,7 +328,6 @@ func TestStoryInSimplifiedChinese(t *testing.T) {
 	})
 	for _, want := range []string{
 		"阅读原文", "分享故事", "更多操作", "342 分", "作者 pg", "5小时前", "24 条评论",
-		"讨论", "点击评论上的斜向箭头按钮，可全宽聚焦该分支；点击箭头可折叠。",
 		"显示 2 条回复", "再显示 1 条评论", "3小时前", "楼主",
 		"折叠评论",
 	} {
