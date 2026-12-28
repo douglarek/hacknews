@@ -6,6 +6,7 @@ import (
 
 	"github.com/douglarek/hacknews/internal/app"
 	"github.com/douglarek/hacknews/internal/hn"
+	"github.com/douglarek/hacknews/internal/hnweb"
 	"github.com/egoist/mygo"
 )
 
@@ -14,7 +15,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	a := app.New(api)
+	web, err := hnweb.NewClient(hnweb.Config{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	a := app.New(api, web)
 	mygo.App.WhenReady(a.Setup)
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

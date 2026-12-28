@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/douglarek/hacknews/internal/hn"
+	"github.com/douglarek/hacknews/internal/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,6 +27,7 @@ func shellFixture(t *testing.T) (*App, *fakeAPI, hn.Item, []hn.Item) {
 		for _, tab := range a.feeds {
 			tab.model.Close()
 		}
+		a.account.Close()
 	})
 	return a, api, story, []hn.Item{items[ids[0]], items[ids[2]]}
 }
@@ -225,7 +227,7 @@ func TestShellRetapSelectedTabGlidesToTop(t *testing.T) {
 	}
 }
 
-func TestShellAccountPlaceholderRoute(t *testing.T) {
+func TestShellAccountRoute(t *testing.T) {
 	a, _, _, _ := shellFixture(t)
 	tt := newShellTester(t, a, 900)
 	waitFor(t, tt, "top feed", func() bool { return a.feeds[0].model.status.Peek() == feedReady })
@@ -235,13 +237,47 @@ func TestShellAccountPlaceholderRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	settleRoute(tt)
-	for _, want := range []string{"Back", "Account", "Sign in and settings are coming in a future update."} {
+	waitFor(t, tt, "signed out account page", func() bool {
+		return a.account.state.Peek().kind == accountSignedOut && tt.HasText(locales.AccountSignInTitle())
+	})
+	for _, want := range []string{
+		locales.ActionBack(),
+		locales.AccountWindowTitle(),
+		locales.AccountSignInLead(),
+		locales.AccountSignInBody(),
+		locales.AccountSignInTitle(),
+	} {
 		if !tt.HasText(want) {
-			t.Errorf("account placeholder page is missing %q: %v", want, tt.Texts())
+			t.Errorf("account page is missing %q: %v", want, tt.Texts())
 		}
 	}
 	if tt.HasText("Best") {
-		t.Errorf("account placeholder page shows the feed shell's tabs: %v", tt.Texts())
+		t.Errorf("account page shows the feed shell's tabs: %v", tt.Texts())
+	}
+	if verify, _ := accountSessionOf(t, a).calls(); verify != 0 {
+		t.Errorf("signed-out account check made %d verification requests, want 0", verify)
+	}
+
+	if err := tt.Click(locales.AccountSignInTitle()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	for _, want := range []string{
+		locales.ActionBack(),
+		locales.AccountSignInTitle(),
+		locales.AccountSignInUnavailableTitle(),
+		locales.AccountSignInUnavailableBody(),
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("sign-in route is missing %q: %v", want, tt.Texts())
+		}
+	}
+	if err := tt.Click(locales.ActionBack()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	if !tt.HasText(locales.AccountSignInLead()) {
+		t.Errorf("Back from sign-in did not return to the account page: %v", tt.Texts())
 	}
 
 	if err := tt.Click("Back"); err != nil {

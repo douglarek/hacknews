@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/douglarek/hacknews/internal/hn"
+	"github.com/douglarek/hacknews/internal/hnweb"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -54,10 +55,19 @@ type App struct {
 	// share opens the system share sheet. It is a field so tests can record
 	// what would be shared without a real window.
 	share func(win *mygo.Window, o mygo.ShareOptions) error
+
+	// account is the native account screen's state and the bridge to the
+	// WebView cookie store.
+	account *accountModel
 }
 
-// New builds an App whose requests go to api.
-func New(api API) *App {
+// New builds an App whose feed requests go to api and whose account
+// session is checked through web.
+func New(api API, web *hnweb.Client) *App {
+	return newApp(api, webSession{client: web})
+}
+
+func newApp(api API, session accountSession) *App {
 	a := &App{
 		api:        api,
 		tab:        ui.NewSignal(0),
@@ -65,6 +75,7 @@ func New(api API) *App {
 		router:     ui.NewRouter("/"),
 		rootActive: ui.NewSignal(true),
 		stories:    make(map[int]storyRoute),
+		account:    newAccountModel(session),
 		share: func(win *mygo.Window, o mygo.ShareOptions) error {
 			return win.Share(o)
 		},
