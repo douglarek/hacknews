@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/douglarek/hacknews/internal/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -73,6 +74,24 @@ var (
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
 		s.Cursor(s.CursorPointer),
 	)
+	// backToTopStyle floats over a long discussion, so it keeps its own
+	// surface and hairline instead of sitting directly on the comments.
+	backToTopStyle = s.Of(
+		s.Width(44),
+		s.Height(44),
+		s.Padding(0),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Radius(22),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(1),
+		s.BorderColor(s.Palette.Border),
+		s.TextColor(brand),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+		s.NoShrink(true),
+	)
 
 	// Do not add s.BreakAll to body text: it splits ordinary English words
 	// in the middle of a line on narrow screens. Long URLs and inline code
@@ -137,6 +156,17 @@ func iconAction(icon *ui.SVG, label string, onClick func()) ui.Element {
 		ui.Icon(icon).Style(s.Width(20), s.Height(20))
 	})
 	return btn
+}
+
+// backToTopButton is the floating control that brings a long discussion
+// back to its story header. label names the action for assistive
+// technology and tests.
+func backToTopButton(onClick func()) {
+	label := locales.ActionBackToTop()
+	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(backToTopStyle).OnClick(onClick)
+	btn.Children(func() {
+		ui.Icon(iconBackToTop).Style(s.Width(20), s.Height(20), s.NoShrink(true))
+	})
 }
 
 // softAction is a low-emphasis button with a visible label, for secondary

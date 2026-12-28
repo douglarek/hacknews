@@ -398,6 +398,18 @@ func (msgs Messages) ActionBack() string {
 	return Catalog.Format(msgs.locale, "actionBack", nil)
 }
 
+// ActionBackToTop says "Back to top"
+// in the language the app shows.
+func ActionBackToTop() string {
+	return Catalog.Say("actionBackToTop", nil)
+}
+
+// ActionBackToTop says "Back to top"
+// in the language of msgs.
+func (msgs Messages) ActionBackToTop() string {
+	return Catalog.Format(msgs.locale, "actionBackToTop", nil)
+}
+
 // ActionTryAgain says "Try again"
 // in the language the app shows.
 func ActionTryAgain() string {

@@ -373,3 +373,62 @@ func TestRelativeAgeInLocales(t *testing.T) {
 		t.Errorf("relativeAge without a time = %q, want empty", got)
 	}
 }
+
+func TestBackToTopButton(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		focusRoot int
+	}{
+		{name: "discussion"},
+		{name: "focus", focusRoot: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			story, items := threadFixture()
+			if tc.focusRoot > 0 {
+				// The fixture's focused branch starts short: give it more
+				// to read so the list can scroll past the button's threshold.
+				root := items[1]
+				root.Text += strings.Repeat("<p>More of the focused discussion.</p>", 30)
+				items[1] = root
+			}
+			api := newFakeAPI()
+			api.addItems(sliceValues(items)...)
+			a := newTestApp(api)
+			d := newStoryDetailForTest(a, story, tc.focusRoot)
+			tt := newStoryTester(t, d, 844)
+			waitNode(t, tt, d, 1)
+			tt.Frame()
+
+			label := locales.ActionBackToTop()
+			if tt.HasText(label) {
+				t.Fatalf("back-to-top button shows at the top: %v", tt.Texts())
+			}
+			tt.Scroll(ui.Point{X: 195, Y: 500}, 0, 1200)
+			waitFor(t, tt, "back-to-top button after scrolling", func() bool {
+				return tt.HasText(label)
+			})
+			if d.scroll.Y() <= backToTopAfter {
+				t.Fatalf("list scrolled to %.0f DIP, want past %d", d.scroll.Y(), backToTopAfter)
+			}
+
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, tt, "list back at its top", func() bool {
+				return d.scroll.Y() == 0
+			})
+			waitFor(t, tt, "back-to-top button to hide", func() bool {
+				return !tt.HasText(label)
+			})
+			if !tt.HasText(story.Title) {
+				t.Errorf("story header is not back in view: %v", tt.Texts())
+			}
+			if u := tt.Untracked(); len(u) > 0 {
+				t.Errorf("signals read outside bindings: %v", u)
+			}
+			if e := tt.StaticEffects(); len(e) > 0 {
+				t.Errorf("effects that read no signal: %v", e)
+			}
+		})
+	}
+}

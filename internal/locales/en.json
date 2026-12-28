@@ -34,6 +34,7 @@
   "feedPartialFailed": "{count, plural, one {# story couldn't be loaded.} other {# stories couldn't be loaded.}}",
   "actionDismiss": "Dismiss notice",
   "actionBack": "Back",
+  "actionBackToTop": "Back to top",
   "actionTryAgain": "Try again",
   "actionReload": "Reload",
   "actionRetry": "Retry",
