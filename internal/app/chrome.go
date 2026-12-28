@@ -9,6 +9,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// contentInset is the left margin of a story page's text: the story header,
+// the Focus strip and the detail top bar all start their content on this
+// line.
+const contentInset = 18
+
 // shellView is the window's root. "/" is the feed shell; story and Focus
 // pages are pushed over it by the router. The system draws no top bar for
 // this window: detail pages draw their own, feed pages have none.
@@ -243,22 +248,45 @@ func (a *App) pageWithTopBar(title func() string, content func()) {
 	})
 }
 
+// backButtonStyle is the back control of the detail top bar. Its box is the
+// 20 DIP chevron itself, whose ink touches the box's left edge, so it sits
+// on the content inset without a compensating padding; HitSlop gives it a
+// 40 by 48 DIP touch target.
+var backButtonStyle = s.Of(
+	s.Width(20),
+	s.Height(40),
+	s.Padding(0),
+	s.Align(s.Center),
+	s.Justify(s.Center),
+	s.Radius(10),
+	s.Background(s.Transparent),
+	s.TextColor(s.Palette.TextMuted),
+	s.Hover(s.TextColor(s.Palette.Text)),
+	s.Pressed(s.TextColor(s.Palette.Text)),
+	s.Cursor(s.CursorPointer),
+	s.NoShrink(true),
+	s.HitSlop(4, 10),
+)
+
 func (a *App) detailTopBar(title func() string) {
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.Height(56),
 		s.Align(s.Center),
-		s.Gap(2),
-		// The back button's 40 DIP box holds a 20 DIP icon centred in it,
-		// and the chevron's ink starts 20×7.9/24 ≈ 6.6 DIP into that icon:
-		// 18 − 10 − 6.6 ≈ 1.4 DIP of left padding lands the arrow on the
-		// same 18 DIP line as the story header's text.
-		s.Padding(0, 12, 0, 1.4),
+		s.Gap(10),
+		s.Padding(0, 12, 0, contentInset),
 		s.Background(s.Palette.Background),
 		s.NoShrink(true),
 	).Children(func() {
-		back := iconAction(iconChevronLeft, locales.ActionBack(), func() { a.router.Back() })
+		back := ui.ButtonBase().
+			Label(locales.ActionBack()).
+			Tooltip(locales.ActionBack()).
+			Style(backButtonStyle).
+			OnClick(func() { a.router.Back() })
 		back.Disabled(func() bool { return !a.router.CanGoBack() })
+		back.Children(func() {
+			ui.Icon(iconChevronLeft).Style(s.Width(20), s.Height(20))
+		})
 		ui.Text(title).Style(
 			s.FontSize(20),
 			s.FontWeight(s.Semibold),
