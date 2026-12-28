@@ -79,7 +79,7 @@ func (a *App) browserPage(r *ui.Route) {
 		return
 	}
 	wv, err := a.win.NewWebView(mygo.WebViewOptions{
-		Page: mygo.PageOptions{Untrusted: true},
+		Page: mygo.PageOptions{Untrusted: true, PinchZoom: true},
 	})
 	if err != nil {
 		r.Title(locales.BrowserWindowTitle())
