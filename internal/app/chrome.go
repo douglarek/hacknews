@@ -118,10 +118,11 @@ func (a *App) feedPageShown(c *ui.Context, index int) bool {
 	return x < start+width-0.5 && x+width > start+0.5
 }
 
-// feedHeader is the root's single navigation row: the feed tabs scroll
-// horizontally when they do not all fit, and the account entry stays
-// fixed at the end. It uses HN orange for the selected tab and carries no
-// title of its own, so it does not repeat the feed's content.
+// feedHeader is the root's single navigation row: the feed tabs share its
+// width when they fit and scroll horizontally when they do not, while the
+// account entry stays fixed at the end. It uses HN orange for the selected
+// tab and carries no title of its own, so it does not repeat the feed's
+// content.
 func (a *App) feedHeader() {
 	ui.Row().Style(
 		s.Width(s.Fill),
@@ -139,6 +140,7 @@ func (a *App) feedHeader() {
 				s.Grow(1),
 				s.Height(s.Fill),
 				s.Align(s.Center),
+				s.Justify(s.SpaceBetween),
 				s.Gap(4),
 				s.Overflow(s.ScrollX),
 			).

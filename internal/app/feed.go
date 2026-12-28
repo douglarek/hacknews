@@ -361,6 +361,10 @@ type feedTab struct {
 	feed  hn.Feed
 	model *feedModel
 	list  *ui.ListElement[feedRow, string]
+	// scroll follows this feed's list so its back-to-top button comes and
+	// goes with the list, including after a tab has been switched away and
+	// back.
+	scroll *ui.ScrollState
 }
 
 var (
@@ -448,6 +452,7 @@ func (a *App) feedView(t *feedTab) {
 						}
 					}).Style(s.Grow(1)).Overscan(3).EstimatedRowHeight(118)
 					list.Scrollbars(false)
+					list.TrackScroll(t.scroll)
 					t.list = list
 					list.PullToRefresh(m.refreshing, func() { m.Refresh() })
 					ui.Watch(
@@ -467,6 +472,23 @@ func (a *App) feedView(t *feedTab) {
 							}
 						},
 					)
+				})
+			})
+		})
+		ui.Show(func() bool {
+			return m.status.Get() == feedReady &&
+				len(m.items.Get()) > 0 &&
+				t.scroll.Y() > backToTopAfter
+		}, func() {
+			ui.Box().Style(
+				s.Position(s.Absolute),
+				s.Right(contentInset),
+				s.Bottom(24),
+			).Children(func() {
+				backToTopButton(func() {
+					if t.list != nil {
+						t.list.ScrollTo(0, s.Start, ui.Smooth)
+					}
 				})
 			})
 		})

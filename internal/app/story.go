@@ -101,11 +101,6 @@ const (
 // this line.
 const contentInset = 18
 
-// backToTopAfter is how far down, in DIPs, the discussion must be before
-// the back-to-top button appears: a little less than one phone screen, so
-// the reader has lost the story header but can still see the comments.
-const backToTopAfter = 600
-
 type storyRow struct {
 	Key  string
 	Kind storyRowKind

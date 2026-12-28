@@ -71,9 +71,10 @@ func New(api API) *App {
 	}
 	for i, feed := range []hn.Feed{hn.FeedTop, hn.FeedNew, hn.FeedBest, hn.FeedAsk, hn.FeedShow} {
 		a.feeds = append(a.feeds, &feedTab{
-			index: i,
-			feed:  feed,
-			model: newFeedModel(api, feed),
+			index:  i,
+			feed:   feed,
+			model:  newFeedModel(api, feed),
+			scroll: ui.NewScrollState(),
 		})
 	}
 	return a

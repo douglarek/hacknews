@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -67,6 +68,28 @@ func TestShellHasTopFeedTabsAndAccountEntry(t *testing.T) {
 	}
 	if top.Y >= 450 {
 		t.Errorf("Top tab is not in the top header: %+v", top)
+	}
+	boxes := make([]ui.Rect, 0, 5)
+	for _, tab := range []string{"Top", "New", "Best", "Ask", "Show"} {
+		box, ok := tt.Find(tab)
+		if !ok {
+			t.Fatalf("%s tab is not findable", tab)
+		}
+		boxes = append(boxes, box)
+	}
+	for i := 1; i+1 < len(boxes); i++ {
+		left := boxes[i].X - (boxes[i-1].X + boxes[i-1].W)
+		right := boxes[i+1].X - (boxes[i].X + boxes[i].W)
+		if math.Abs(float64(left-right)) > 0.5 {
+			t.Errorf("feed tabs are not evenly spaced: %.1f DIP before %s, %.1f after", left, []string{"Top", "New", "Best", "Ask", "Show"}[i], right)
+		}
+	}
+	account, ok := tt.Find("Account")
+	if !ok {
+		t.Fatal("Account entry is not findable")
+	}
+	if gap := account.X - (boxes[len(boxes)-1].X + boxes[len(boxes)-1].W); gap > 8 {
+		t.Errorf("account entry is %.1f DIP from the last feed tab, want it near the tabs", gap)
 	}
 	if u := tt.Untracked(); len(u) > 0 {
 		t.Errorf("signals read outside bindings: %v", u)
