@@ -115,3 +115,64 @@ jobs:
             build/android/*.apk
             build/android/*.aab
           if-no-files-found: error
+
+  release:
+    name: Publish rolling latest release
+    needs: android
+    # Every green build on the default branch replaces the rolling release.
+    # Pull requests and other branches keep their APK as a workflow artifact only.
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The token of this job alone may write to the repository, to update the
+    # release; the check and build jobs keep the workflow's read-only token.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: hacknews-android
+          path: release
+      - name: Replace the latest release with this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="$(find release -name '*.apk' -print -quit)"
+          aab="$(find release -name '*.aab' -print -quit)"
+          test -n "$apk"
+          test -n "$aab"
+          mkdir -p upload
+          cp "$apk" upload/hacknews-latest.apk
+          cp "$aab" upload/hacknews-latest.aab
+          (cd upload && sha256sum hacknews-latest.apk hacknews-latest.aab > SHA256SUMS)
+
+          subject="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}" --jq '.commit.message | split("\n")[0]')"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "Rolling Android build of \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA}\`${subject:+ — $subject}."
+            echo
+            echo "Built by [workflow run #${GITHUB_RUN_NUMBER}](${run_url})."
+            echo
+            echo "| Asset | Use |"
+            echo "| --- | --- |"
+            echo "| \`hacknews-latest.apk\` | Install on Android: \`adb install -r hacknews-latest.apk\` |"
+            echo "| \`hacknews-latest.aab\` | Android App Bundle |"
+            echo "| \`SHA256SUMS\` | SHA-256 digests of both |"
+            echo
+            echo "The tag \`latest\` is a rolling tag: each green build on the default branch replaces this release and moves the tag to its commit."
+          } > "$notes"
+
+          # Recreate the release, so the latest tag and its assets always belong
+          # to this run. A stray tag left by an interrupted earlier run goes too.
+          gh release delete latest --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/latest" >/dev/null 2>&1 || true
+          gh release create latest upload/* \
+            --target "$GITHUB_SHA" \
+            --title "Latest build" \
+            --prerelease \
+            --latest=false \
+            --notes-file "$notes"
+          gh release view latest --json tagName,url,assets \
+            --jq '"published \(.tagName): \(.url)\n" + ([.assets[].name] | join(", "))'
