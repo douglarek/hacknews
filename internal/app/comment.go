@@ -42,8 +42,6 @@ var (
 		s.MinHeight(56),
 		s.Background(s.Palette.Background),
 		s.TextColor(brand),
-		s.BorderWidth(1, 0, 0, 0),
-		s.BorderColor(s.Palette.Border),
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
 		s.Cursor(s.CursorPointer),
@@ -71,24 +69,24 @@ var (
 // comment sits; beyond commentRailDepth the rails stay put and a level tag
 // names the depth, so the text never narrows to a strip.
 func (d *storyDetail) commentRow(n *commentNode) {
-	attrs := []s.Attr{
+	// Comments carry no horizontal rules: the room above a root comment's
+	// author line sets it apart from the one before, and a reply is set
+	// apart by its rails and indentation. Root comments get a little more
+	// room than replies for that.
+	padTop, padBottom, left := float32(12), float32(11), float32(8)
+	if n.depth == 0 {
+		padTop, padBottom, left = 16, 16, 16
+	}
+	ui.Row().Style(
 		s.Width(s.Fill),
 		s.Align(s.Stretch),
 		s.Background(s.Palette.Background),
-	}
-	if n.depth == 0 {
-		attrs = append(attrs, s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border))
-	}
-	ui.Row().Style(attrs...).Children(func() {
+	).Children(func() {
 		commentRails(n.depth)
-		left := float32(8)
-		if n.depth == 0 {
-			left = 16
-		}
 		ui.Column().Style(
 			s.Grow(1),
 			s.Gap(5),
-			s.Padding(12, 16, 11, left),
+			s.Padding(padTop, 16, padBottom, left),
 		).Children(func() {
 			// A row asks for its item the first time it mounts. The list
 			// only mounts rows near the viewport, so reading down a thread

@@ -256,7 +256,8 @@ func (l *linkedStory) errorView() {
 
 // linkedStorySkeleton is the placeholder for a linked story while its item
 // and, for a comment link, the story it belongs to load. It follows the
-// story header's shape so the page does not jump when the real one arrives.
+// story header's shape and, like it, draws no bottom border, so the page
+// does not jump when the real one arrives.
 func linkedStorySkeleton() {
 	ui.Column().Style(pageStyle).Children(func() {
 		ui.Column().Style(
@@ -264,8 +265,6 @@ func linkedStorySkeleton() {
 			s.Background(brandWash),
 			s.Padding(16, 18, 18, 18),
 			s.Gap(10),
-			s.BorderWidth(0, 0, 1, 0),
-			s.BorderColor(s.Palette.Border),
 		).Children(func() {
 			ui.Box().Style(s.Width(130), s.Height(11), s.Radius(4), s.Background(s.Palette.SurfaceHover))
 			ui.Box().Style(s.Width(s.Percent(88)), s.Height(22), s.Radius(6), s.Background(s.Palette.SurfaceHover))
