@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -270,5 +271,76 @@ func TestFetchFreshCommentsKeepsOrderAndFailures(t *testing.T) {
 	}
 	if got[1].err == nil {
 		t.Error("comment 2 did not fail")
+	}
+}
+
+// TestStoryRefreshJumpLandsTargetAtTop uses a virtualized list with forty
+// roots in it. A new reply arrives under root twenty, far below the
+// viewport; using the pill must land that reply at the top of the list, not
+// merely somewhere on screen.
+func TestStoryRefreshJumpLandsTargetAtTop(t *testing.T) {
+	items := make(map[int]hn.Item)
+	roots := make([]int, 0, 40)
+	for i := 1; i <= 40; i++ {
+		roots = append(roots, i)
+		items[i] = hn.Item{
+			ID: i, Type: "comment", Parent: 500, By: "reader",
+			Time: testNow.Add(-time.Hour).Unix(),
+			Text: fmt.Sprintf("<p>Root %d text.</p>", i),
+		}
+	}
+	story := hn.Item{
+		ID: 500, Type: "story", By: "pg", Title: "A long discussion",
+		Time:  testNow.Add(-2 * time.Hour).Unix(),
+		Score: 100, Descendants: 40, Kids: roots,
+	}
+	items[500] = story
+	api := newFakeAPI()
+	api.addItems(sliceValues(items)...)
+	a := newTestApp(api)
+	d := newStoryDetailForTest(a, story, 0)
+	tt := newStoryTester(t, d, 844)
+	waitNode(t, tt, d, 1)
+	tt.Frame()
+	for range 4 {
+		d.store.showMore(threadRow{ID: 0})
+	}
+	waitFor(t, tt, "all roots revealed", func() bool { return len(d.store.rows.Peek()) >= 40 })
+
+	// Root twenty is far below the viewport; load its item so the refresh
+	// can notice a reply arriving under it.
+	root20 := d.store.nodes[20]
+	d.store.want(root20)
+	waitNode(t, tt, d, 20)
+	root20Item := items[20]
+	root20Item.Kids = []int{200}
+	items[20] = root20Item
+	reply := hn.Item{
+		ID: 200, Type: "comment", Parent: 20, By: "newcomer",
+		Time: testNow.Add(-time.Minute).Unix(), Text: "<p>New reply text.</p>",
+	}
+	updated := story
+	updated.Descendants = 41
+	api.addItems(root20Item, reply, updated)
+	d.refresh()
+	waitFor(t, tt, "refresh to finish", func() bool { return !d.refreshing.Peek() })
+	waitFor(t, tt, "new reply counted", func() bool { return d.newComments.Peek() == 1 })
+	if d.newAnchor != 200 {
+		t.Fatalf("new anchor = %d, want 200", d.newAnchor)
+	}
+	if err := tt.Click(locales.StoryNewComments(1)); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "jump to settle", func() bool {
+		return d.jumpTo.Peek() == 0 && !d.scroll.Scrolling()
+	})
+	waitFor(t, tt, "new reply shown", func() bool { return tt.HasText("New reply text.") })
+	tt.Frame()
+	rect, ok := tt.Find("New reply text.")
+	if !ok {
+		t.Fatalf("new reply text has no bounds: %v", tt.Texts())
+	}
+	if rect.Y > 140 {
+		t.Errorf("new reply text starts at y=%.0f, want it at the top of the list", rect.Y)
 	}
 }

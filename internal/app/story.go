@@ -171,7 +171,10 @@ func (a *App) storyView(d *storyDetail) {
 			}
 			for i, r := range d.store.rows.Get() {
 				if r.Kind == threadRowComment && r.ID == target {
-					return i
+					// The list's first row is the story header or the
+					// Focus context strip, so a thread row sits one
+					// place later in it.
+					return i + 1
 				}
 			}
 			return -1
