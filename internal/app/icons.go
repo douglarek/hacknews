@@ -15,6 +15,7 @@ var (
 	iconCheck       = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`))
 	iconCloudOff    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20"/><path d="M5.8 5.8A7 7 0 0 0 7 19h10.5"/><path d="M9.5 5.3A7 7 0 0 1 19 10.5a4.5 4.5 0 0 1 2.5 6.4"/><path d="M3.5 10.5A4.5 4.5 0 0 0 5 19"/></svg>`))
 	iconChat        = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8.5 8.5 0 0 1-8.5 8.5H4l2.2-3.2A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 11h.01M12.5 11h.01M16.5 11h.01"/></svg>`))
+	iconText        = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14"/><path d="M5 11h14"/><path d="M5 16h9"/></svg>`))
 
 	// The five destinations of the app's own bottom bar. They replace the
 	// SF Symbols and template PNGs the system tab bar asked for.

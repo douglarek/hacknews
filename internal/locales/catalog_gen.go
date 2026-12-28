@@ -638,6 +638,30 @@ func (msgs Messages) StoryViewOnHN() string {
 	return Catalog.Format(msgs.locale, "storyViewOnHN", nil)
 }
 
+// StoryShowFullText says "Show full text"
+// in the language the app shows.
+func StoryShowFullText() string {
+	return Catalog.Say("storyShowFullText", nil)
+}
+
+// StoryShowFullText says "Show full text"
+// in the language of msgs.
+func (msgs Messages) StoryShowFullText() string {
+	return Catalog.Format(msgs.locale, "storyShowFullText", nil)
+}
+
+// StoryHideFullText says "Collapse text"
+// in the language the app shows.
+func StoryHideFullText() string {
+	return Catalog.Say("storyHideFullText", nil)
+}
+
+// StoryHideFullText says "Collapse text"
+// in the language of msgs.
+func (msgs Messages) StoryHideFullText() string {
+	return Catalog.Format(msgs.locale, "storyHideFullText", nil)
+}
+
 // StoryShareUnavailable says "Sharing isn't available here."
 // in the language the app shows.
 func StoryShareUnavailable() string {
@@ -648,30 +672,6 @@ func StoryShareUnavailable() string {
 // in the language of msgs.
 func (msgs Messages) StoryShareUnavailable() string {
 	return Catalog.Format(msgs.locale, "storyShareUnavailable", nil)
-}
-
-// StoryDiscussion says "Discussion"
-// in the language the app shows.
-func StoryDiscussion() string {
-	return Catalog.Say("storyDiscussion", nil)
-}
-
-// StoryDiscussion says "Discussion"
-// in the language of msgs.
-func (msgs Messages) StoryDiscussion() string {
-	return Catalog.Format(msgs.locale, "storyDiscussion", nil)
-}
-
-// StoryDiscussionHint says "Tap the diagonal arrows on a comment to focus its branch at full width. The chevron folds it away."
-// in the language the app shows.
-func StoryDiscussionHint() string {
-	return Catalog.Say("storyDiscussionHint", nil)
-}
-
-// StoryDiscussionHint says "Tap the diagonal arrows on a comment to focus its branch at full width. The chevron folds it away."
-// in the language of msgs.
-func (msgs Messages) StoryDiscussionHint() string {
-	return Catalog.Format(msgs.locale, "storyDiscussionHint", nil)
 }
 
 // StoryNoComments says "No comments yet"

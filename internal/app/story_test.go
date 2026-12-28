@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/douglarek/hacknews/internal/hn"
+	"github.com/douglarek/hacknews/internal/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -66,8 +67,6 @@ func TestStoryHeaderCommentsAndRichText(t *testing.T) {
 		"Show HN: A native Hacker News reader for Android, written in Go",
 		"github.com", "342 points", "by pg", "5h ago", "24 comments",
 		"Read article", "Share story", "More story actions",
-		"This is the story's", "self text", "Discussion",
-		"Tap the diagonal arrows on a comment to focus its branch at full width.",
 		"Root one with", "italic", "a link", "go test ./...", "inline()",
 		"Root two text.", "OP", "3h ago",
 	} {
@@ -86,6 +85,15 @@ func TestStoryHeaderCommentsAndRichText(t *testing.T) {
 	if n := len(d.store.nodes); n < 8 {
 		t.Errorf("nodes = %d, want the first batch of roots", n)
 	}
+	if tt.HasText("This is the story's") {
+		t.Error("the story's self text shows before it is asked for")
+	}
+	if err := tt.Click(locales.StoryShowFullText()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "self text shown", func() bool {
+		return tt.HasText("This is the story's") && tt.HasText("self text")
+	})
 
 	if u := tt.Untracked(); len(u) > 0 {
 		t.Errorf("signals read outside bindings: %v", u)
@@ -284,6 +292,7 @@ func TestStoryShareAndOpen(t *testing.T) {
 
 	selfPost := story
 	selfPost.URL = ""
+	selfPost.Text = ""
 	selfPost.ID = 200
 	selfPost.Kids = nil
 	a2 := newTestApp(api)
@@ -319,7 +328,6 @@ func TestStoryInSimplifiedChinese(t *testing.T) {
 	})
 	for _, want := range []string{
 		"阅读原文", "分享故事", "更多操作", "342 分", "作者 pg", "5小时前", "24 条评论",
-		"讨论", "点击评论上的斜向箭头按钮，可全宽聚焦该分支；点击箭头可折叠。",
 		"显示 2 条回复", "再显示 1 条评论", "3小时前", "楼主",
 		"折叠评论",
 	} {

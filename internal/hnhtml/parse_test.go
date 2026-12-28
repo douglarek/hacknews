@@ -119,3 +119,61 @@ y := 2</code></pre><p>Last.</p>`
 		t.Fatalf("Text = %q, want %q", got, want)
 	}
 }
+
+func TestParseLinksBareURLs(t *testing.T) {
+	got := Parse(`<p>See https://example.com/a. Also (https://example.com/b), ` +
+		`https://en.wikipedia.org/wiki/Foo_(bar)! and http://example.com/c?x=1&amp;y=2#frag</p>`)
+	want := []Block{{Runs: []Run{
+		{Text: "See "},
+		{Text: "https://example.com/a", Link: "https://example.com/a"},
+		{Text: ". Also ("},
+		{Text: "https://example.com/b", Link: "https://example.com/b"},
+		{Text: "), "},
+		{Text: "https://en.wikipedia.org/wiki/Foo_(bar)", Link: "https://en.wikipedia.org/wiki/Foo_(bar)"},
+		{Text: "! and "},
+		{Text: "http://example.com/c?x=1&y=2#frag", Link: "http://example.com/c?x=1&y=2#frag"},
+	}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Parse:\n got %#v\nwant %#v", got, want)
+	}
+}
+
+func TestParseLinksURLsTypedInStoryText(t *testing.T) {
+	// The API returns this text with its slashes as &#x2F; and no <a>
+	// around the URLs, as their author typed them.
+	got := Parse(`Already flagged:<p>https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=51079241` +
+		`<p>https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=51080089` +
+		`<p>(was briefly on the frontpage for 15 minutes)`)
+	if len(got) != 4 {
+		t.Fatalf("blocks = %#v", got)
+	}
+	for i, id := range []string{"51079241", "51080089"} {
+		want := []Run{{Text: "https://news.ycombinator.com/item?id=" + id, Link: "https://news.ycombinator.com/item?id=" + id}}
+		if !reflect.DeepEqual(got[i+1].Runs, want) {
+			t.Errorf("block %d runs = %#v, want %#v", i+1, got[i+1].Runs, want)
+		}
+	}
+	if plain := Text(`See https:&#x2F;&#x2F;example.com&#x2F;x now`); plain != "See https://example.com/x now" {
+		t.Errorf("Text changed the words: %q", plain)
+	}
+}
+
+func TestParseLeavesLinksAndCodeAlone(t *testing.T) {
+	got := Parse(`<p><a href="https://example.com/x">https://other.example/y</a></p>` +
+		`<p><code>https://example.com/code</code></p>` +
+		`<p>http:// and xhttps://example.com/x are not links</p>`)
+	if len(got) != 3 {
+		t.Fatalf("blocks = %#v", got)
+	}
+	if runs := got[0].Runs; len(runs) != 1 || runs[0].Link != "https://example.com/x" || runs[0].Text != "https://other.example/y" {
+		t.Errorf("link inside <a> = %#v", runs)
+	}
+	if runs := got[1].Runs; len(runs) != 1 || !runs[0].Code || runs[0].Link != "" {
+		t.Errorf("inline code = %#v", runs)
+	}
+	for _, run := range got[2].Runs {
+		if run.Link != "" {
+			t.Errorf("non-URL was linked: %#v", run)
+		}
+	}
+}
