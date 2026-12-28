@@ -59,11 +59,18 @@ func linkedFixture(t *testing.T, feedStoryURL string) (*App, *fakeAPI, hn.Item) 
 		Parent: 100,
 		By:     "alice",
 		Time:   testNow.Add(-time.Hour).Unix(),
-		Text: `<p>Try <a href="https://news.ycombinator.com/item?id=200">this thread</a>, ` +
-			`<a href="https://news.ycombinator.com/item?id=400">this comment</a>, ` +
-			`<a href="https://news.ycombinator.com/item?id=300#301">this reply</a>, ` +
-			`<a href="https://news.ycombinator.com/item?id=500">a flaky link</a>, ` +
-			`or <a href="https://example.com/outside">the outside link</a>.</p>`,
+		// One link per paragraph, each beside a word of its own, keeps
+		// every link on a single line of its own whatever font the test
+		// renders with, and keeps the label of a paragraph different from
+		// the label of the link inside it. A link that wraps across lines
+		// has a box whose middle is not on the link, and a paragraph named
+		// like its only link is found before the link itself.
+		Text: `<p>Links to try:</p>` +
+			`<p>First: <a href="https://news.ycombinator.com/item?id=200">this thread</a>.</p>` +
+			`<p>Second: <a href="https://news.ycombinator.com/item?id=400">this comment</a>.</p>` +
+			`<p>Third: <a href="https://news.ycombinator.com/item?id=300#301">this reply</a>.</p>` +
+			`<p>Fourth: <a href="https://news.ycombinator.com/item?id=500">a flaky link</a>.</p>` +
+			`<p>Fifth: <a href="https://example.com/outside">the outside link</a>.</p>`,
 	}
 	linked := hn.Item{
 		ID: 200, Type: "story", By: "bob", Time: testNow.Add(-3 * time.Hour).Unix(),
@@ -128,7 +135,7 @@ func openLinkedFixture(t *testing.T, a *App, tt *ui.Tester, story hn.Item, comme
 func TestCommentLinkOpensStoryInApp(t *testing.T) {
 	a, api, story := linkedFixture(t, "https://example.com/feed-story")
 	tt := newShellTester(t, a, 900)
-	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+	openLinkedFixture(t, a, tt, story, "the outside link")
 
 	if err := tt.Click("this thread"); err != nil {
 		t.Fatal(err)
@@ -176,7 +183,7 @@ func TestCommentLinkOpensStoryInApp(t *testing.T) {
 func TestCommentLinkToCommentOpensFocusedThread(t *testing.T) {
 	a, _, story := linkedFixture(t, "https://example.com/feed-story")
 	tt := newShellTester(t, a, 900)
-	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+	openLinkedFixture(t, a, tt, story, "the outside link")
 
 	if err := tt.Click("this comment"); err != nil {
 		t.Fatal(err)
@@ -208,7 +215,7 @@ func TestCommentLinkToCommentOpensFocusedThread(t *testing.T) {
 func TestCommentLinkWithAnchorOpensFocusedThread(t *testing.T) {
 	a, _, story := linkedFixture(t, "https://example.com/feed-story")
 	tt := newShellTester(t, a, 900)
-	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+	openLinkedFixture(t, a, tt, story, "the outside link")
 
 	if err := tt.Click("this reply"); err != nil {
 		t.Fatal(err)
@@ -232,7 +239,7 @@ func TestCommentLinkWithAnchorOpensFocusedThread(t *testing.T) {
 func TestOutsideLinkStillOpensBrowser(t *testing.T) {
 	a, _, story := linkedFixture(t, "https://example.com/feed-story")
 	tt := newShellTester(t, a, 900)
-	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+	openLinkedFixture(t, a, tt, story, "the outside link")
 
 	if err := tt.Click("the outside link"); err != nil {
 		t.Fatal(err)
@@ -249,7 +256,7 @@ func TestOutsideLinkStillOpensBrowser(t *testing.T) {
 func TestLinkedStoryFailureCanBeRetried(t *testing.T) {
 	a, api, story := linkedFixture(t, "https://example.com/feed-story")
 	tt := newShellTester(t, a, 900)
-	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+	openLinkedFixture(t, a, tt, story, "the outside link")
 
 	if err := tt.Click("a flaky link"); err != nil {
 		t.Fatal(err)
@@ -296,7 +303,7 @@ func TestLinkedStoryMissing(t *testing.T) {
 		}
 	})
 	tt := newShellTester(t, a, 900)
-	openLinkedFixture(t, a, tt, story, "Gone: deleted thread.")
+	openLinkedFixture(t, a, tt, story, "deleted thread")
 
 	if err := tt.Click("deleted thread"); err != nil {
 		t.Fatal(err)
@@ -320,7 +327,7 @@ func TestLinkedStoryMissing(t *testing.T) {
 func TestStoryReadArticleHNLinkOpensInApp(t *testing.T) {
 	a, _, story := linkedFixture(t, "https://news.ycombinator.com/item?id=200")
 	tt := newShellTester(t, a, 900)
-	openLinkedFixture(t, a, tt, story, "Try this thread, this comment, this reply, a flaky link, or the outside link.")
+	openLinkedFixture(t, a, tt, story, "the outside link")
 
 	if err := tt.Click("Read article"); err != nil {
 		t.Fatal(err)
