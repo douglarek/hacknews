@@ -49,6 +49,12 @@ func TestAccountSignedInAndSignOut(t *testing.T) {
 	if tt.HasText(locales.AccountSignInLead()) {
 		t.Errorf("signed-in account page shows the sign-in prompt: %v", tt.Texts())
 	}
+	if box, ok := tt.Find("alice"); !ok || box.Y > 250 {
+		t.Errorf("signed-in username is not near the top: %+v, found %v", box, ok)
+	}
+	if box, ok := tt.Find(locales.SettingsOpenLinks()); !ok || box.Y > 400 {
+		t.Errorf("link setting is not below the top account section: %+v, found %v", box, ok)
+	}
 
 	if err := tt.Click(locales.AccountSignOut()); err != nil {
 		t.Fatal(err)
@@ -145,6 +151,81 @@ func TestAccountSignOutFailureCanRetry(t *testing.T) {
 	}
 	if _, clear := session.calls(); clear != 2 {
 		t.Errorf("clear calls = %d, want 2", clear)
+	}
+}
+
+func TestAccountLinkSetting(t *testing.T) {
+	a, _, _, _ := shellFixture(t)
+	var saved []int
+	a.saveLinkMode = func(mode int) error {
+		saved = append(saved, mode)
+		return nil
+	}
+	tt := newShellTester(t, a, 900)
+	openAccountPage(t, tt)
+	waitFor(t, tt, "signed out account page", func() bool {
+		return a.account.state.Peek().kind == accountSignedOut
+	})
+
+	if a.linkMode.Peek() != linkModeInApp {
+		t.Fatalf("default link mode = %d, want in-app", a.linkMode.Peek())
+	}
+	if !tt.Checked(locales.SettingsLinksInApp()) || tt.Checked(locales.SettingsLinksSystem()) {
+		t.Errorf("link mode segments are not showing in-app: %v", tt.Texts())
+	}
+	if !tt.HasText(locales.SettingsLinksInAppHint()) {
+		t.Errorf("in-app link hint is missing: %v", tt.Texts())
+	}
+
+	if err := tt.Click(locales.SettingsLinksSystem()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "system-browser link mode", func() bool {
+		return a.linkMode.Peek() == linkModeSystem && tt.HasText(locales.SettingsLinksSystemHint())
+	})
+	if len(saved) != 1 || saved[0] != linkModeSystem {
+		t.Errorf("saved link modes = %v, want [%d]", saved, linkModeSystem)
+	}
+	if !tt.Checked(locales.SettingsLinksSystem()) || tt.Checked(locales.SettingsLinksInApp()) {
+		t.Errorf("link mode segments are not showing system browser: %v", tt.Texts())
+	}
+
+	if err := tt.Click(locales.SettingsLinksInApp()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "in-app link mode again", func() bool {
+		return a.linkMode.Peek() == linkModeInApp && tt.HasText(locales.SettingsLinksInAppHint())
+	})
+	if len(saved) != 2 || saved[1] != linkModeInApp {
+		t.Errorf("saved link modes = %v, want [%d %d]", saved, linkModeSystem, linkModeInApp)
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read outside bindings: %v", u)
+	}
+	if e := tt.StaticEffects(); len(e) > 0 {
+		t.Errorf("effects that read no signal: %v", e)
+	}
+}
+
+func TestLinkModeSettingValues(t *testing.T) {
+	for _, tt := range []struct {
+		value string
+		mode  int
+		ok    bool
+	}{
+		{linkModeValueInApp, linkModeInApp, true},
+		{linkModeValueSystem, linkModeSystem, true},
+		{"", 0, false},
+		{"never", 0, false},
+	} {
+		mode, ok := parseLinkModeSetting(tt.value)
+		if mode != tt.mode || ok != tt.ok {
+			t.Errorf("parseLinkModeSetting(%q) = %d, %v; want %d, %v", tt.value, mode, ok, tt.mode, tt.ok)
+		}
+	}
+	if linkModeSettingValue(linkModeSystem) != linkModeValueSystem ||
+		linkModeSettingValue(linkModeInApp) != linkModeValueInApp {
+		t.Errorf("link mode values do not round-trip")
 	}
 }
 

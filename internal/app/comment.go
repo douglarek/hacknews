@@ -189,7 +189,7 @@ func (d *storyDetail) commentHeader(n *commentNode) {
 	})
 
 	header.ContextMenu(func(m *ui.Menu) {
-		m.Item(locales.ActionOpenOnHN()).OnClick(func() { c.OpenURL(n.item.HackerNewsURL()) })
+		m.Item(locales.ActionOpenOnHN()).OnClick(func() { d.app.openExternal(c, n.item.HackerNewsURL()) })
 		m.Item(locales.ActionCopyCommentLink()).OnClick(func() {
 			c.WriteClipboard(n.item.HackerNewsURL())
 			c.Toast(locales.ActionLinkCopied())
@@ -211,7 +211,12 @@ func (d *storyDetail) commentBody(n *commentNode) {
 		ui.Text(locales.CommentFlagged()).Style(s.FontSize(14), s.Italic(true), s.TextColor(s.Palette.TextMuted))
 	case n.item.HasText():
 		body := ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
-		body.Children(func() { renderBlocks(n.blocks) })
+		c := ui.Current()
+		body.Children(func() {
+			renderBlocks(n.blocks, func(raw string) {
+				d.app.openExternal(c, raw)
+			})
+		})
 		body.Selectable()
 	}
 }
@@ -330,33 +335,33 @@ func collapsedSummary(n *commentNode) string {
 
 // renderBlocks draws the parsed HTML of a comment or a self post as native
 // text, links and code. It adds its elements to the current parent.
-func renderBlocks(blocks []hnhtml.Block) {
+func renderBlocks(blocks []hnhtml.Block, open func(string)) {
 	for _, block := range blocks {
 		switch block.Kind {
 		case hnhtml.Code:
 			codeBlock(block.Code)
 		case hnhtml.Quote:
-			quoteBlock(block.Runs)
+			quoteBlock(block.Runs, open)
 		default:
-			richText(block.Runs)
+			richText(block.Runs, open)
 		}
 	}
 }
 
-func richText(runs []hnhtml.Run) {
-	rt := ui.RichText(func() { addRuns(runs) })
+func richText(runs []hnhtml.Run, open func(string)) {
+	rt := ui.RichText(func() { addRuns(runs, open) })
 	rt.Style(s.Width(s.Fill))
 }
 
-func quoteBlock(runs []hnhtml.Run) {
+func quoteBlock(runs []hnhtml.Run, open func(string)) {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch), s.Gap(10)).Children(func() {
 		ui.Box().Style(s.Width(3), s.Radius(2), s.Background(brand.Alpha(0.5)))
-		rt := ui.RichText(func() { addRuns(runs) })
+		rt := ui.RichText(func() { addRuns(runs, open) })
 		rt.Style(s.Grow(1), s.TextColor(s.Palette.TextMuted))
 	})
 }
 
-func addRuns(runs []hnhtml.Run) {
+func addRuns(runs []hnhtml.Run, open func(string)) {
 	for _, run := range runs {
 		var el ui.Element
 		var attrs []s.Attr
@@ -369,6 +374,10 @@ func addRuns(runs []hnhtml.Run) {
 				href = path
 			}
 			el = ui.Link(run.Text, href)
+			if href == run.Link && open != nil {
+				target := run.Link
+				el.OnClick(func() { open(target) })
+			}
 			if !strings.ContainsAny(run.Text, " \t\n") {
 				// A URL shown as its own label has no spaces to wrap at.
 				attrs = append(attrs, s.BreakAll(true))

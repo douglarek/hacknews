@@ -246,6 +246,9 @@ func TestShellAccountRoute(t *testing.T) {
 		locales.AccountSignInLead(),
 		locales.AccountSignInBody(),
 		locales.AccountSignInTitle(),
+		locales.SettingsOpenLinks(),
+		locales.SettingsLinksInApp(),
+		locales.SettingsLinksSystem(),
 	} {
 		if !tt.HasText(want) {
 			t.Errorf("account page is missing %q: %v", want, tt.Texts())
@@ -256,6 +259,12 @@ func TestShellAccountRoute(t *testing.T) {
 	}
 	if verify, _ := accountSessionOf(t, a).calls(); verify != 0 {
 		t.Errorf("signed-out account check made %d verification requests, want 0", verify)
+	}
+	if box, ok := tt.Find(locales.AccountSignInLead()); !ok || box.Y > 250 {
+		t.Errorf("signed-out account title is not near the top: %+v, found %v", box, ok)
+	}
+	if box, ok := tt.Find(locales.SettingsOpenLinks()); !ok || box.Y > 400 {
+		t.Errorf("link setting is not below the top account section: %+v, found %v", box, ok)
 	}
 
 	if err := tt.Click(locales.AccountSignInTitle()); err != nil {

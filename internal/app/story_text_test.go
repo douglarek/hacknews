@@ -226,6 +226,9 @@ func TestStoryTextBareURLsBecomeLinks(t *testing.T) {
 	api.addItems(story, comment, linked, reply)
 	api.addFeed(hn.FeedTop, 100)
 	a := newTestApp(api)
+	// Keep this test on the system-browser path; it covers bare URL
+	// recognition and the HN link staying native.
+	a.linkMode.Set(linkModeSystem)
 	t.Cleanup(func() {
 		for _, tab := range a.feeds {
 			tab.model.Close()

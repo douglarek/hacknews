@@ -59,13 +59,36 @@ func (s webSession) Verify(ctx context.Context, cookies []*http.Cookie) (hnweb.A
 }
 
 func (s webSession) Clear() error {
-	// The sign-in view is the app's only source of cookies. Clearing the
-	// shared store is the reliable sign-out on Android, where the WebView
-	// cannot list every cookie of a domain.
-	if err := mygo.Cookies.Clear(); err != nil {
-		return fmt.Errorf("clear Hacker News cookies: %w", err)
+	// The in-app browser can hold cookies for other sites too, so sign out
+	// only Hacker News. Android's WebView lists cookies per URL, not per
+	// domain; the session cookie's path is "/", which the site root lists.
+	targets := []string{
+		hnweb.DefaultBaseURL + "/",
+		hnweb.DefaultBaseURL + "/news",
 	}
-	return nil
+	type cookieKey struct {
+		name, domain, path string
+	}
+	seen := make(map[cookieKey]struct{})
+	var errs []error
+	for _, target := range targets {
+		stored, err := mygo.Cookies.List(mygo.CookieFilter{URL: target})
+		if err != nil {
+			errs = append(errs, fmt.Errorf("read Hacker News cookies: %w", err))
+			continue
+		}
+		for _, c := range stored {
+			key := cookieKey{name: c.Name, domain: c.Domain, path: c.Path}
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			if err := mygo.Cookies.Delete(c); err != nil {
+				errs = append(errs, fmt.Errorf("delete a Hacker News cookie: %w", err))
+			}
+		}
+	}
+	return errors.Join(errs...)
 }
 
 type accountKind uint8

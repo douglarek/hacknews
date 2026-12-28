@@ -265,6 +265,9 @@ func TestStoryShareAndOpen(t *testing.T) {
 	api := newFakeAPI()
 	api.addItems(sliceValues(items)...)
 	a := newTestApp(api)
+	// This test covers the system-browser path; the in-app path is
+	// covered by TestStoryReadArticleOpensInAppBrowserByDefault.
+	a.linkMode.Set(linkModeSystem)
 	var shared mygo.ShareOptions
 	sharedCalls := 0
 	a.share = func(_ *mygo.Window, o mygo.ShareOptions) error {
@@ -296,6 +299,7 @@ func TestStoryShareAndOpen(t *testing.T) {
 	selfPost.ID = 200
 	selfPost.Kids = nil
 	a2 := newTestApp(api)
+	a2.linkMode.Set(linkModeSystem)
 	d2 := newStoryDetailForTest(a2, selfPost, 0)
 	tt2 := newStoryTester(t, d2, 900)
 	waitFor(t, tt2, "self post", func() bool { return tt2.HasText("View on HN") })

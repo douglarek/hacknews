@@ -236,8 +236,35 @@ func TestCommentLinkWithAnchorOpensFocusedThread(t *testing.T) {
 	}
 }
 
-func TestOutsideLinkStillOpensBrowser(t *testing.T) {
+func TestOutsideLinkOpensInAppBrowserByDefault(t *testing.T) {
 	a, _, story := linkedFixture(t, "https://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "the outside link")
+
+	if err := tt.Click("the outside link"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "in-app browser route", func() bool {
+		return tt.HasText(locales.BrowserUnavailableTitle())
+	})
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Errorf("outside link left the app: opened %v", got)
+	}
+	if tt.HasText("Feed story about links") {
+		t.Errorf("the story stayed visible under the browser route: %v", tt.Texts())
+	}
+	if err := tt.Click(locales.ActionBack()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	if !tt.HasText("Feed story about links") || !tt.HasText("the outside link") {
+		t.Errorf("Back from the browser did not return to the story: %v", tt.Texts())
+	}
+}
+
+func TestOutsideLinkUsesSystemBrowserWhenSelected(t *testing.T) {
+	a, _, story := linkedFixture(t, "https://example.com/feed-story")
+	a.linkMode.Set(linkModeSystem)
 	tt := newShellTester(t, a, 900)
 	openLinkedFixture(t, a, tt, story, "the outside link")
 
@@ -250,6 +277,45 @@ func TestOutsideLinkStillOpensBrowser(t *testing.T) {
 	}
 	if !tt.HasText("Feed story about links") || tt.HasText("Linked story from a comment") {
 		t.Errorf("clicking an outside link changed the page inside the app: %v", tt.Texts())
+	}
+}
+
+func TestStoryReadArticleOpensInAppBrowserByDefault(t *testing.T) {
+	a, _, story := linkedFixture(t, "https://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "the outside link")
+
+	if err := tt.Click(locales.StoryReadArticle()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "in-app browser from the story action", func() bool {
+		return tt.HasText(locales.BrowserUnavailableTitle())
+	})
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Errorf("Read article left the app: opened %v", got)
+	}
+	if err := tt.Click(locales.ActionBack()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	if !tt.HasText("Feed story about links") || !tt.HasText(locales.StoryReadArticle()) {
+		t.Errorf("Back from the browser did not return to the story: %v", tt.Texts())
+	}
+}
+
+func TestHTTPStoryLinkUsesSystemBrowser(t *testing.T) {
+	a, _, story := linkedFixture(t, "http://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "the outside link")
+
+	if err := tt.Click(locales.StoryReadArticle()); err != nil {
+		t.Fatal(err)
+	}
+	if got := tt.OpenedURLs(); len(got) == 0 || got[len(got)-1] != "http://example.com/feed-story" {
+		t.Errorf("HTTP story link opened %v, want the system browser", got)
+	}
+	if tt.HasText(locales.BrowserUnavailableTitle()) {
+		t.Errorf("HTTP story link opened the in-app browser: %v", tt.Texts())
 	}
 }
 
