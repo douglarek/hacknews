@@ -24,110 +24,188 @@ func (a *App) accountPage(r *ui.Route) {
 			a.account.Start(c)
 		}
 	})
-	ui.Column().
-		Style(
-			s.Width(s.Fill),
-			s.Grow(1),
-			s.Align(s.Center),
-			s.Justify(s.Center),
-			s.Gap(12),
-			s.Padding(32, 32),
-		).
+	ui.ScrollView().
+		Style(s.Grow(1)).
+		Scrollbars(false).
 		Children(func() {
-			ui.Dynamic(func() {
-				state := a.account.state.Get()
-				switch state.kind {
-				case accountChecking:
-					ui.Icon(iconUser).Style(s.Width(44), s.Height(44), s.TextColor(s.Palette.TextMuted))
-					ui.Text(locales.AccountChecking()).Style(
-						s.FontSize(15),
-						s.TextColor(s.Palette.TextMuted),
-						s.TextAlign(s.Center),
-						s.LineHeight(1.4),
-					)
-				case accountSignedOut:
-					a.accountSignedOutView()
-				case accountSignedIn, accountSignOutFailed:
-					a.accountSignedInView(state)
-				case accountCheckFailed:
-					a.accountCheckFailedView()
-				}
-			})
+			ui.Column().
+				Style(
+					s.Width(s.Fill),
+					s.Align(s.Start),
+					s.Gap(20),
+					s.Padding(20, 20, 24, 20),
+				).
+				Children(func() {
+					ui.Dynamic(func() {
+						state := a.account.state.Get()
+						switch state.kind {
+						case accountChecking:
+							accountCheckingView()
+						case accountSignedOut:
+							a.accountSignedOutView()
+						case accountSignedIn, accountSignOutFailed:
+							a.accountSignedInView(state)
+						case accountCheckFailed:
+							a.accountCheckFailedView()
+						}
+					})
+					separator()
+					a.accountLinkSetting(c)
+				})
 		})
 }
 
+func accountAvatar(icon *ui.SVG, failed bool) ui.Element {
+	background := brandWash
+	color := brand
+	if failed {
+		background = s.Palette.Surface
+		color = s.Palette.TextMuted
+	}
+	badge := ui.Box().Style(
+		s.Width(48),
+		s.Height(48),
+		s.Radius(24),
+		s.Background(background),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.NoShrink(true),
+	)
+	badge.Children(func() {
+		ui.Icon(icon).Style(s.Width(24), s.Height(24), s.TextColor(color))
+	})
+	return badge
+}
+
+func accountCheckingView() {
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Start)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+			accountAvatar(iconUser, false)
+			ui.Text(locales.AccountChecking()).Style(
+				s.Grow(1),
+				s.MinWidth(0),
+				s.FontSize(14),
+				s.TextColor(s.Palette.TextMuted),
+				s.LineHeight(1.4),
+			)
+		})
+	})
+}
+
 func (a *App) accountSignedOutView() {
-	ui.Icon(iconUser).Style(s.Width(44), s.Height(44), s.TextColor(s.Palette.TextMuted))
-	ui.Text(locales.AccountSignInLead()).Style(
-		s.FontSize(23),
-		s.FontWeight(s.Bold),
-		s.LineHeight(1.22),
-		s.TextAlign(s.Center),
-	)
-	ui.Text(locales.AccountSignInBody()).Style(
-		s.FontSize(14),
-		s.TextColor(s.Palette.TextMuted),
-		s.TextAlign(s.Center),
-		s.LineHeight(1.4),
-		s.MaxWidth(300),
-	)
-	ui.Box().Style(s.Height(4))
-	primaryAction(locales.AccountSignInTitle(), nil, func() {
-		a.router.Push("/account/login")
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(14)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(12)).Children(func() {
+			accountAvatar(iconUser, false)
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+				ui.Text(locales.AccountSignInLead()).Style(
+					s.FontSize(20),
+					s.FontWeight(s.Semibold),
+					s.LineHeight(1.25),
+				)
+				ui.Text(locales.AccountSignInBody()).Style(
+					s.FontSize(13.5),
+					s.TextColor(s.Palette.TextMuted),
+					s.LineHeight(1.4),
+				)
+			})
+		})
+		primaryAction(locales.AccountSignInTitle(), nil, func() {
+			a.router.Push("/account/login")
+		})
 	})
 }
 
 func (a *App) accountSignedInView(state accountState) {
-	ui.Icon(iconUser).Style(s.Width(44), s.Height(44), s.TextColor(s.Palette.TextMuted))
-	ui.Text(locales.AccountSignedInAs()).Style(
-		s.FontSize(15),
-		s.TextColor(s.Palette.TextMuted),
-		s.TextAlign(s.Center),
-	)
-	ui.Text(state.username).Style(
-		s.FontSize(23),
-		s.FontWeight(s.Bold),
-		s.LineHeight(1.22),
-		s.TextAlign(s.Center),
-		s.MaxLines(1),
-	)
-	if state.kind == accountSignOutFailed {
-		ui.Text(locales.AccountSignOutFailed()).Style(
-			s.FontSize(14),
-			s.TextColor(s.Palette.TextMuted),
-			s.TextAlign(s.Center),
-			s.LineHeight(1.4),
-			s.MaxWidth(300),
-		)
-	}
-	ui.Box().Style(s.Height(4))
-	softAction(locales.AccountSignOut(), nil, a.account.SignOut)
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(14)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+			accountAvatar(iconUser, false)
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+				ui.Text(locales.AccountSignedInAs()).Style(
+					s.FontSize(12.5),
+					s.TextColor(s.Palette.TextMuted),
+				)
+				ui.Text(state.username).Style(
+					s.FontSize(20),
+					s.FontWeight(s.Semibold),
+					s.LineHeight(1.22),
+					s.MaxLines(1),
+				)
+			})
+		})
+		if state.kind == accountSignOutFailed {
+			ui.Text(locales.AccountSignOutFailed()).Style(
+				s.FontSize(13.5),
+				s.TextColor(s.Palette.TextMuted),
+				s.LineHeight(1.35),
+			)
+		}
+		softAction(locales.AccountSignOut(), nil, a.account.SignOut)
+	})
 }
 
 func (a *App) accountCheckFailedView() {
-	ui.Icon(iconCloudOff).Style(s.Width(44), s.Height(44), s.TextColor(s.Palette.TextMuted))
-	ui.Text(locales.AccountCheckFailedTitle()).Style(
-		s.FontSize(19),
-		s.FontWeight(s.Semibold),
-		s.TextAlign(s.Center),
-	)
-	ui.Text(locales.AccountCheckFailedBody()).Style(
-		s.FontSize(14),
-		s.TextColor(s.Palette.TextMuted),
-		s.TextAlign(s.Center),
-		s.LineHeight(1.4),
-		s.MaxWidth(300),
-	)
-	ui.Box().Style(s.Height(4))
-	primaryAction(locales.ActionTryAgain(), nil, a.account.Retry)
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(14)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(12)).Children(func() {
+			accountAvatar(iconCloudOff, true)
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+				ui.Text(locales.AccountCheckFailedTitle()).Style(
+					s.FontSize(19),
+					s.FontWeight(s.Semibold),
+					s.LineHeight(1.25),
+				)
+				ui.Text(locales.AccountCheckFailedBody()).Style(
+					s.FontSize(13.5),
+					s.TextColor(s.Palette.TextMuted),
+					s.LineHeight(1.4),
+				)
+			})
+		})
+		primaryAction(locales.ActionTryAgain(), nil, a.account.Retry)
+	})
 }
 
-// accountLoginPage is the only web view in the app. It loads Hacker News'
-// own sign-in page as an untrusted page, refuses every other origin, and
-// asks the session bridge to check the cookies after a navigation away from
-// the sign-in form.
-func (a *App) accountLoginPage() {
+func (a *App) accountLinkSetting(c *ui.Context) {
+	saved := false
+	ui.Watch(a.linkMode.Get, func(mode, _ int) {
+		if !saved {
+			saved = true
+			return
+		}
+		if a.saveLinkMode == nil {
+			return
+		}
+		if err := a.saveLinkMode(mode); err != nil {
+			c.Toast(locales.SettingsSaveFailed())
+		}
+	})
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Text(locales.SettingsOpenLinks()).Style(
+			s.FontSize(14),
+			s.FontWeight(s.Semibold),
+		)
+		ui.Segmented(a.linkMode, locales.SettingsLinksInApp(), locales.SettingsLinksSystem()).
+			FillEqually().
+			Label(locales.SettingsOpenLinks())
+		ui.Text(func() string {
+			if a.linkMode.Get() == linkModeInApp {
+				return locales.SettingsLinksInAppHint()
+			}
+			return locales.SettingsLinksSystemHint()
+		}).Style(
+			s.FontSize(12),
+			s.TextColor(s.Palette.TextMuted),
+			s.LineHeight(1.35),
+		)
+	})
+}
+
+// accountLoginPage loads Hacker News' own sign-in page as an untrusted
+// page, refuses every other origin, and asks the session bridge to check
+// the cookies after a navigation away from the sign-in form. The in-app
+// browser is the app's other web view.
+func (a *App) accountLoginPage(r *ui.Route) {
 	c := ui.Current()
+	r.KeepAlive(false)
 	if a.win == nil {
 		a.accountSignInUnavailableView()
 		return
@@ -205,7 +283,7 @@ func (a *App) accountLoginPage() {
 	}
 
 	ui.Watch(func() bool {
-		return a.account.state.Get().kind == accountSignedIn
+		return r.Active() && a.account.state.Get().kind == accountSignedIn
 	}, func(signedIn, _ bool) {
 		if signedIn {
 			a.router.Back()
@@ -239,7 +317,7 @@ func shouldCheckAfterSignIn(raw string) bool {
 }
 
 func (a *App) accountSignInUnavailableView() {
-	accountStatusMessage(
+	statusMessage(
 		iconCloudOff,
 		locales.AccountSignInUnavailableTitle(),
 		locales.AccountSignInUnavailableBody(),
@@ -248,7 +326,7 @@ func (a *App) accountSignInUnavailableView() {
 }
 
 func accountSignInFailedView(retry func()) {
-	accountStatusMessage(
+	statusMessage(
 		iconCloudOff,
 		locales.AccountSignInUnavailableTitle(),
 		locales.AccountSignInFailedBody(),
@@ -256,7 +334,7 @@ func accountSignInFailedView(retry func()) {
 	)
 }
 
-func accountStatusMessage(icon *ui.SVG, title, body string, retry func()) {
+func statusMessage(icon *ui.SVG, title, body string, retry func()) {
 	ui.Column().
 		Style(
 			s.Width(s.Fill),

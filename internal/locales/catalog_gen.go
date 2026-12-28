@@ -530,6 +530,150 @@ func (msgs Messages) AccountSignInFailedBody() string {
 	return Catalog.Format(msgs.locale, "accountSignInFailedBody", nil)
 }
 
+// SettingsOpenLinks says "Open links"
+// in the language the app shows.
+func SettingsOpenLinks() string {
+	return Catalog.Say("settingsOpenLinks", nil)
+}
+
+// SettingsOpenLinks says "Open links"
+// in the language of msgs.
+func (msgs Messages) SettingsOpenLinks() string {
+	return Catalog.Format(msgs.locale, "settingsOpenLinks", nil)
+}
+
+// SettingsLinksInApp says "In app"
+// in the language the app shows.
+func SettingsLinksInApp() string {
+	return Catalog.Say("settingsLinksInApp", nil)
+}
+
+// SettingsLinksInApp says "In app"
+// in the language of msgs.
+func (msgs Messages) SettingsLinksInApp() string {
+	return Catalog.Format(msgs.locale, "settingsLinksInApp", nil)
+}
+
+// SettingsLinksSystem says "System browser"
+// in the language the app shows.
+func SettingsLinksSystem() string {
+	return Catalog.Say("settingsLinksSystem", nil)
+}
+
+// SettingsLinksSystem says "System browser"
+// in the language of msgs.
+func (msgs Messages) SettingsLinksSystem() string {
+	return Catalog.Format(msgs.locale, "settingsLinksSystem", nil)
+}
+
+// SettingsLinksInAppHint says "External HTTPS links open in the app; HTTP links use the system browser."
+// in the language the app shows.
+func SettingsLinksInAppHint() string {
+	return Catalog.Say("settingsLinksInAppHint", nil)
+}
+
+// SettingsLinksInAppHint says "External HTTPS links open in the app; HTTP links use the system browser."
+// in the language of msgs.
+func (msgs Messages) SettingsLinksInAppHint() string {
+	return Catalog.Format(msgs.locale, "settingsLinksInAppHint", nil)
+}
+
+// SettingsLinksSystemHint says "External links open in the system browser."
+// in the language the app shows.
+func SettingsLinksSystemHint() string {
+	return Catalog.Say("settingsLinksSystemHint", nil)
+}
+
+// SettingsLinksSystemHint says "External links open in the system browser."
+// in the language of msgs.
+func (msgs Messages) SettingsLinksSystemHint() string {
+	return Catalog.Format(msgs.locale, "settingsLinksSystemHint", nil)
+}
+
+// SettingsSaveFailed says "Couldn't save this setting."
+// in the language the app shows.
+func SettingsSaveFailed() string {
+	return Catalog.Say("settingsSaveFailed", nil)
+}
+
+// SettingsSaveFailed says "Couldn't save this setting."
+// in the language of msgs.
+func (msgs Messages) SettingsSaveFailed() string {
+	return Catalog.Format(msgs.locale, "settingsSaveFailed", nil)
+}
+
+// BrowserWindowTitle says "Browser"
+// in the language the app shows.
+func BrowserWindowTitle() string {
+	return Catalog.Say("browserWindowTitle", nil)
+}
+
+// BrowserWindowTitle says "Browser"
+// in the language of msgs.
+func (msgs Messages) BrowserWindowTitle() string {
+	return Catalog.Format(msgs.locale, "browserWindowTitle", nil)
+}
+
+// BrowserOpenInSystem says "Open in system browser"
+// in the language the app shows.
+func BrowserOpenInSystem() string {
+	return Catalog.Say("browserOpenInSystem", nil)
+}
+
+// BrowserOpenInSystem says "Open in system browser"
+// in the language of msgs.
+func (msgs Messages) BrowserOpenInSystem() string {
+	return Catalog.Format(msgs.locale, "browserOpenInSystem", nil)
+}
+
+// BrowserLoadFailedTitle says "Couldn't load this page"
+// in the language the app shows.
+func BrowserLoadFailedTitle() string {
+	return Catalog.Say("browserLoadFailedTitle", nil)
+}
+
+// BrowserLoadFailedTitle says "Couldn't load this page"
+// in the language of msgs.
+func (msgs Messages) BrowserLoadFailedTitle() string {
+	return Catalog.Format(msgs.locale, "browserLoadFailedTitle", nil)
+}
+
+// BrowserLoadFailedBody says "Check your connection and try again."
+// in the language the app shows.
+func BrowserLoadFailedBody() string {
+	return Catalog.Say("browserLoadFailedBody", nil)
+}
+
+// BrowserLoadFailedBody says "Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) BrowserLoadFailedBody() string {
+	return Catalog.Format(msgs.locale, "browserLoadFailedBody", nil)
+}
+
+// BrowserUnavailableTitle says "Couldn't open this link"
+// in the language the app shows.
+func BrowserUnavailableTitle() string {
+	return Catalog.Say("browserUnavailableTitle", nil)
+}
+
+// BrowserUnavailableTitle says "Couldn't open this link"
+// in the language of msgs.
+func (msgs Messages) BrowserUnavailableTitle() string {
+	return Catalog.Format(msgs.locale, "browserUnavailableTitle", nil)
+}
+
+// BrowserUnavailableBody says "This link can't be shown in the app. Go back and try again."
+// in the language the app shows.
+func BrowserUnavailableBody() string {
+	return Catalog.Say("browserUnavailableBody", nil)
+}
+
+// BrowserUnavailableBody says "This link can't be shown in the app. Go back and try again."
+// in the language of msgs.
+func (msgs Messages) BrowserUnavailableBody() string {
+	return Catalog.Format(msgs.locale, "browserUnavailableBody", nil)
+}
+
 // ActionDismiss says "Dismiss notice"
 // in the language the app shows.
 func ActionDismiss() string {

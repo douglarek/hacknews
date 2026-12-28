@@ -59,12 +59,25 @@ type App struct {
 	// account is the native account screen's state and the bridge to the
 	// WebView cookie store.
 	account *accountModel
+
+	// linkMode is where external links open: in the app's browser or in
+	// the system browser. New sets the production persistence hooks;
+	// tests can leave them nil or replace the saver.
+	linkMode     *ui.Signal[int]
+	loadLinkMode func() (int, bool)
+	saveLinkMode func(int) error
+	// browserVisit gives every in-app browser page its own router entry,
+	// keeping its WebView history separate from another article's.
+	browserVisit int
 }
 
 // New builds an App whose feed requests go to api and whose account
 // session is checked through web.
 func New(api API, web *hnweb.Client) *App {
-	return newApp(api, webSession{client: web})
+	a := newApp(api, webSession{client: web})
+	a.loadLinkMode = loadLinkModeSetting
+	a.saveLinkMode = saveLinkModeSetting
+	return a
 }
 
 func newApp(api API, session accountSession) *App {
@@ -76,6 +89,7 @@ func newApp(api API, session accountSession) *App {
 		rootActive: ui.NewSignal(true),
 		stories:    make(map[int]storyRoute),
 		account:    newAccountModel(session),
+		linkMode:   ui.NewSignal(linkModeInApp),
 		share: func(win *mygo.Window, o mygo.ShareOptions) error {
 			return win.Share(o)
 		},
@@ -93,9 +107,11 @@ func newApp(api API, session accountSession) *App {
 
 // Setup makes one full-screen window. Its root is a router: "/" is the
 // feed shell with the five feed tabs and the account entry, while story,
-// Focus and account pages are pushed over it. A single window has no
-// native top bar; the feed shell and detail pages draw their own.
+// Focus, account, sign-in and browser pages are pushed over it. A single
+// window has no native top bar; the feed shell and detail pages draw their
+// own.
 func (a *App) Setup() {
+	a.loadSettings()
 	a.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:    appTitle,
 		Width:    420,

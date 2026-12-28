@@ -272,7 +272,7 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 							return
 						}
 					}
-					c.OpenURL(target)
+					d.app.openExternal(c, target)
 				})
 			}
 			primary.Style(s.Grow(1))
@@ -294,7 +294,7 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 			more := iconAction(iconDots, locales.ActionMoreStory(), nil)
 			more.Style(storyIconButtonStyle)
 			more.Menu(func(m *ui.Menu) {
-				m.Item(locales.ActionOpenOnHN()).OnClick(func() { c.OpenURL(story.HackerNewsURL()) })
+				m.Item(locales.ActionOpenOnHN()).OnClick(func() { d.app.openExternal(c, story.HackerNewsURL()) })
 				m.Item(locales.ActionCopyLink()).OnClick(func() {
 					c.WriteClipboard(target)
 					c.Toast(locales.ActionLinkCopied())
@@ -312,7 +312,11 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 			// same height whatever its text.
 			ui.Show(expanded, func() {
 				body := ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
-				body.Children(func() { renderBlocks(hnhtml.Parse(story.Text)) })
+				body.Children(func() {
+					renderBlocks(hnhtml.Parse(story.Text), func(raw string) {
+						d.app.openExternal(c, raw)
+					})
+				})
 				body.Selectable()
 			})
 		}

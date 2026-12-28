@@ -36,10 +36,12 @@ func (a *App) shellView() {
 				a.storyPage(r, story, 0)
 			case r.Match("/account/login"):
 				r.Title(locales.AccountSignInTitle())
-				a.pageWithTopBar(locales.AccountSignInTitle, nil, a.accountLoginPage)
+				a.pageWithTopBar(locales.AccountSignInTitle, nil, func() { a.accountLoginPage(r) })
 			case r.Match("/account"):
 				r.Title(locales.AccountWindowTitle())
 				a.pageWithTopBar(locales.AccountWindowTitle, nil, func() { a.accountPage(r) })
+			case r.Match("/browser/{visit}"):
+				a.browserPage(r)
 			case r.Match("/"):
 				r.Title(func() string {
 					return feedWindowTitle(a.feeds[a.tab.Get()].feed)

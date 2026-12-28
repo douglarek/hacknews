@@ -134,12 +134,21 @@ emit(node):
 
 ### 账号与会话（`account.go`、`internal/hnweb`）
 
-- HN 官方 Firebase API 没有登录、投票、评论或收藏接口。应用只把 WebView 用作 **HN 官方登录页的容器**：`/account/login` 加载 `news.ycombinator.com/login?goto=news`，密码只在 HN 页面输入，应用不读取、不保存密码。
+- HN 官方 Firebase API 没有登录、投票、评论或收藏接口。WebView 只用于 **HN 官方登录页**和**应用内 HTTPS 浏览器**：`/account/login` 加载 `news.ycombinator.com/login?goto=news`，密码只在 HN 页面输入，应用不读取、不保存密码。
 - 登录页的 WebView 声明为 `Untrusted`；除应用加载登录页本身外，WebView 发起的导航只允许 `https://news.ycombinator.com`（标准 HTTPS 端口），其他域名、HTTP、`javascript:` 和伪装子域都会被拦截。它不注入应用绑定。
 - 登录页每次离开 `/login` 并加载完成后，读完 WebView 的 Cookie，后台请求一次 `/news` 验证会话。Android 的 WebView 只能按 URL 列举 Cookie，因此读取时查询 `/news` 会发送的 Cookie。`mygo.Cookies` 与 WebView 共用系统 CookieManager（包含 HttpOnly），会话由系统 WebView 跨启动保留，不再在 `mygo.Secrets` 里存第二份。
 - `internal/hnweb` 用这些 Cookie 请求 `/news`，只在 `span.pagetop` 的站点头部里查找 `user?id=<username>` 链接，避免把故事或评论作者当成当前账号。没有 Cookie 时不发请求并视为未登录；没有 HN 页头时视为检查失败，而不是误报未登录。Cookie 按目标域名、路径和 Secure 过滤，HTTP 客户端拒绝跨源重定向，避免会话 Cookie 被带到别的站点。
-- 账号页仍是原生页面：`checking`、`signedOut`、`signedIn`、`checkFailed` 和 `signOutFailed` 状态由账号模型驱动；已知用户的后台复查失败时保留已登录页面，退出失败保留用户名并可重试。退出清空应用共享的 WebView Cookie 存储；当前只有 HN 登录页会写入 Cookie，因此不需要按域名逐个删除，也能覆盖 Android 无法按域名列举 Cookie 的限制。读 Cookie、清除 Cookie 在 UI 线程执行，网络校验在 goroutine 中执行，结果经 `Context.Post` 回到 UI 线程。
+- 账号页仍是原生页面，内容顶对齐：账号资料（或登录引导）在最上方，下面用分隔线引出设置；“打开链接”设置项从这里开始，后续设置继续向下排。`checking`、`signedOut`、`signedIn`、`checkFailed` 和 `signOutFailed` 状态由账号模型驱动；已知用户的后台复查失败时保留已登录页面，退出失败保留用户名并可重试。
+- 应用内浏览器也会在共享 CookieManager 里留下其他站点的 Cookie，所以退出只删除 HN 的 Cookie：Android 只能按 URL 列举，分别查询站点根和 `/news` 后逐个删除，不再清空整个应用 Cookie 存储。读 Cookie、清除 Cookie 在 UI 线程执行，网络校验在 goroutine 中执行，结果经 `Context.Post` 回到 UI 线程。
 - 当前范围只包含登录、会话验证和退出。投票、评论、收藏还没实现；它们需要继续使用这套会话，并解析 HN 网页表单里的 `auth` token，属于非官方网页接口，改版或限流时可能失效，应作为后续单独的 PR 验证。
+
+### 链接打开与应用内浏览器（`browser.go`）
+
+- 账号页有一个“打开链接”设置：`In app` / `System browser`，默认 `In app`，用 `mygo/plugins/preferences` 保存在应用数据目录。打开方式只影响外链；HN 条目链接仍直接走 Router 打开原生讨论页。
+- 故事主按钮、故事与评论菜单里的“Open on Hacker News”、评论和自述正文里的外链都走同一个分发函数。`In app` 模式下 HTTPS 链接推入 `/browser/{visit}?url=…`；HTTP 链接、以及应用设置里的 `System browser` 都交给系统浏览器。Android 发布包不允许明文 HTTP，因此浏览器页只加载 HTTPS，避免链接在应用内直接失败。
+- 应用内浏览器是一页不可信 WebView，不注入应用绑定。它拒绝非 HTTPS 导航、`javascript:` 等非网页协议和脚本自己打开的窗口；用户点击的 HTTP 链接改交系统浏览器，用户点击的 `target="_blank"` HTTPS 链接在同一个 WebView 内打开。
+- 浏览器顶栏左侧是返回，中间第一行是页面标题（未知时显示域名），第二行是当前域名，右上角图标可以临时改用系统浏览器。返回先退 WebView 历史，历史为空才退出浏览器页；Android 系统返回与顶栏返回保持同样行为。加载失败显示带重试的原生错误页。
+- 每个浏览器入口有自己的 `visit` 编号，WebView 历史不会与另一个入口混在一起；浏览器页面不保活，退出页面时销毁 WebView。登录 WebView 也只在登录页存活，避免它留在后台继续运行。
 
 ## 视觉系统
 
@@ -149,7 +158,7 @@ emit(node):
 | HN 品牌色 | `#d9480f`（浅色）/ `#ffa94d`（深色），用于排序号、主按钮、强调文字 |
 | 故事头 | `#fff5ed` / `#241710` 的暖色带，不画底边框；与第一条评论之间靠底色区分（第一条评论也不画顶边框） |
 | 顶部 Feed 栏 | 56 DIP 高；左侧是文字 Feed Tab，选中项是 HN 橙色的 36 DIP 高胶囊底和橙色 Semibold 文字，未选中为 `TextMuted`；右侧固定 40 DIP 账号按钮 |
-| 详情顶栏 | 故事与 Focus 页面：56 DIP 高，自绘返回按钮 + 20 DIP Semibold 标题 |
+| 详情顶栏 | 故事、Focus 与账号页面：56 DIP 高，自绘返回按钮 + 20 DIP Semibold 标题；浏览器页同一高度，中间是页面标题与较小的域名，右上角可切到系统浏览器 |
 | 主按钮 | 48 DIP 高、12 DIP 圆角、HN 橙色底，浅色模式白字、深色模式深字 |
 | 图标按钮 | 40×40 DIP，圆形，头部次要按钮在暖色故事头上不额外加底色 |
 | 回到顶部按钮 | 长讨论与每个 Feed 共用：44×44 DIP 圆形悬浮按钮，Surface 底 + 1 DIP 边框，HN 橙色向上箭头；距右 18 DIP、距底 24 DIP，向下滚动超过 600 DIP 才出现 |
@@ -169,8 +178,8 @@ mygo 的系统 Tabs 会把 Tab 标题同时写到根页面顶栏，选中态取�
 - **五个 Feed 面板持久挂载在一条横向分页条带里**。条带用 `ScrollSnap(SnapPaged)`：左右滑动一次翻到相邻 Feed，顶部 Tab 的选中项按当前露出最多的页面同步（页面过半即切换），不等吸附动画结束；两端不回绕。点顶部 Tab 会立即把条带滚到对应页。Feed Tab 放得下时均分剩余宽度、间距一致；超出可用宽度时可横向滚动，选中项自动滚入可见范围；账号入口固定在右侧，不随 Tab 滚动。非当前页的正文 `Hidden`，但面板保持挂载，每个 `ui.List` 的滚动位置、已加载行与本地状态都保留；拖动或翻页时与视口重叠的页会即时显示，滑动过程中能看到相邻页的内容。
 - **再次点击当前选中的顶部 Feed Tab** 会把该 Feed 的列表平滑滚回顶部；切换到其他 Tab 时只切页，不滚动列表。每个 Feed 滚过 600 DIP 后还会在右下角显示与讨论页相同的回到顶部按钮；各 Feed 独立记录滚动位置与按钮状态，切走再切回来仍然保留。
 - **不绘制滚动条**。Feed 列表、评论列表与代码块都关闭 mygo 的滚动条，滑动时靠内容移动与系统 overscroll 反馈位置。
-- **故事、Focus、账号与登录是 Router 页面**。故事与 Focus 各自带一个自绘顶栏，里面只有返回按钮和“讨论 / 讨论串”标题；顶部右侧的账号按钮进入原生账号页，显示会话检查、登录引导、用户名与退出；登录引导推入的登录页只承载 HN 官方登录 WebView。Android 的系统返回键和边缘返回手势交给 Router 处理。
-- **HN 条目链接留在应用内**。评论、自述正文与故事主按钮里的 `news.ycombinator.com/item?id=…` 链接会走 Router，而不是交给浏览器：故事打开自己的讨论页，评论永久链接与 `#评论id` 锚点以 Focus 讨论串打开。链接指向的故事可能不在当前 Feed 中，页面先显示骨架，再按需拉取条目；评论沿 `parent` 向上找到所属故事，取不到时说明原因并提供重试。显式的“在 Hacker News 打开”菜单项仍然打开网页，作为离开应用阅读的出口；其余外链不变。
+- **故事、Focus、账号、登录与浏览器是 Router 页面**。故事与 Focus 各自带一个自绘顶栏，里面只有返回按钮和“讨论 / 讨论串”标题；顶部右侧的账号按钮进入原生账号页，账号区在顶部、设置向下排，显示会话检查、登录引导、用户名与退出；登录引导推入的登录页只承载 HN 官方登录 WebView。Android 的系统返回键和边缘返回手势交给 Router 处理。
+- **HN 条目链接留在应用内**。评论、自述正文与故事主按钮里的 `news.ycombinator.com/item?id=…` 链接会走 Router，而不是交给浏览器：故事打开自己的讨论页，评论永久链接与 `#评论id` 锚点以 Focus 讨论串打开。链接指向的故事可能不在当前 Feed 中，页面先显示骨架，再按需拉取条目；评论沿 `parent` 向上找到所属故事，取不到时说明原因并提供重试。显式的“在 Hacker News 打开”菜单项打开 HN 网站，和其余外链一样遵循“打开链接”设置。
 - **页面靠 Router 保活**。打开 Focus 时故事页仍在历史中，返回后评论树和滚动位置还在；Feed 根页始终在最底层，只有长历史超出 Router 缓存上限时才可能重建。
 - **顶部 Feed 栏品牌化**。Feed Tab 使用 HN 橙色胶囊选中态，不随系统壁纸动态变色；账号按钮是固定宽度的图标按钮。
 - **不重复信息**。根页不显示 Feed 标题；详情顶栏标题不是 Feed Tab 标签的重复，而是 Router 页面的上下文并承载返回。
@@ -191,9 +200,10 @@ mygo 的系统 Tabs 会把 Tab 标题同时写到根页面顶栏，选中态取�
 |---|---|
 | 使用 mygo 系统 Tabs | 根页面会重复显示 Tab 标题，选中态跟随系统动态色；自绘顶部 Feed 栏 + 单窗口 Router 让分类、品牌色和返回行为都由应用掌握 |
 | 在应用里自建登录表单或保存密码 | 应用不应接触密码；登录在 HN 官方页面完成，会话只留在系统 WebView 的 CookieManager 中 |
+| 每次点击外链都弹选择 | 每次阅读都多一步；账号页给一个默认设置，应用内浏览器右上角仍能临时改用系统浏览器 |
 | 打开故事时请求整棵树 | N 次请求、页面等待时间长，且用户通常只读少部分分支 |
 | 每层缩进都加 16 DIP | 深评论正文在手机上会被压成一条竖线 |
 | 所有回复一次性渲染成嵌套 Column | 大线程占用大量节点和内存；`ui.List` 的虚拟化也帮不上忙 |
 | 整行点击折叠 | 与滚动、选择文字、点链接冲突，移动端误触率高 |
 | 只做“隐藏回复”而不做 Focus | 无法根本解决深层评论的阅读宽度问题，层级也不直观 |
-| 自己实现 HTTP 图片/HTML 视图 | 内容仍只用受限富文本原生渲染；WebView 仅用于 HN 官方登录页这一处不可信第三方页面 |
+| 自己实现 HTTP 图片/HTML 视图 | 内容仍只用受限富文本原生渲染；WebView 仅用于 HN 官方登录页和应用内 HTTPS 浏览器这两处不可信第三方页面 |
