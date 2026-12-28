@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/i18n"
 )
 
-// feedTabTitle is the short name of a feed, for the bottom bar and the
+// feedTabTitle is the short name of a feed, for the top feed tabs and the
 // story header.
 func feedTabTitle(feed hn.Feed) string {
 	switch feed {

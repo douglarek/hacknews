@@ -4,15 +4,15 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/douglarek/hacknews/internal/hn"
 	"github.com/douglarek/hacknews/internal/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// shellView is the window's root. "/" is the feed shell; story and Focus
-// pages are pushed over it by the router. The system draws no top bar for
-// this window: detail pages draw their own, feed pages have none.
+// shellView is the window's root. "/" is the feed shell; story, Focus and
+// account pages are pushed over it by the router. The system draws no
+// top bar for this window: the feed shell draws its feed tabs here, and
+// detail pages draw their own.
 func (a *App) shellView() {
 	ui.Column().Style(pageStyle).Children(func() {
 		a.router.View(func(r *ui.Route) {
@@ -34,6 +34,9 @@ func (a *App) shellView() {
 					return
 				}
 				a.storyPage(r, story, 0)
+			case r.Match("/account"):
+				r.Title(locales.AccountWindowTitle())
+				a.pageWithTopBar(locales.AccountWindowTitle, nil, accountPlaceholder)
 			case r.Match("/"):
 				r.Title(func() string {
 					return feedWindowTitle(a.feeds[a.tab.Get()].feed)
@@ -49,15 +52,16 @@ func (a *App) shellView() {
 }
 
 // feedShell keeps the five feeds mounted in one horizontal strip that
-// snaps a page at a time. A swipe moves to the neighboring feed, and the
-// bottom bar follows the page that covers most of the viewport, even
-// while a drag or snap is still in motion. Pages that do not overlap the
-// viewport are hidden, so they are neither painted nor read by assistive
-// technology nor present in test texts, but each keeps its List, loaded
-// rows and state.
+// snaps a page at a time, under the root's feed tabs and account entry. A
+// swipe moves to the neighboring feed, and the top tabs follow the page
+// that covers most of the viewport, even while a drag or snap is still in
+// motion. Pages that do not overlap the viewport are hidden, so they are
+// neither painted nor read by assistive technology nor present in test
+// texts, but each keeps its List, loaded rows and state.
 func (a *App) feedShell() {
 	c := ui.Current()
 	ui.Column().Style(pageStyle).Children(func() {
+		a.feedHeader()
 		strip := ui.Row().ScrollSnap(s.SnapPaged).TrackScroll(a.pages).Scrollbars(false)
 		strip.Style(
 			s.Direction(s.Horizontal),
@@ -98,7 +102,6 @@ func (a *App) feedShell() {
 				a.tab.Set(page)
 			}
 		})
-		a.bottomBar()
 	})
 }
 
@@ -115,116 +118,137 @@ func (a *App) feedPageShown(c *ui.Context, index int) bool {
 	return x < start+width-0.5 && x+width > start+0.5
 }
 
-// bottomBar is the app's own five destinations. It uses HN orange for the
-// selected destination instead of the system's Material accent, and its
-// background reaches under the system's navigation area.
-func (a *App) bottomBar() {
-	safe := ui.Current().SafeArea()
-	bar := ui.Row().Style(
-		s.Direction(s.Horizontal),
+// feedHeader is the root's single navigation row: the feed tabs scroll
+// horizontally when they do not all fit, and the account entry stays
+// fixed at the end. It uses HN orange for the selected tab and carries no
+// title of its own, so it does not repeat the feed's content.
+func (a *App) feedHeader() {
+	ui.Row().Style(
 		s.Width(s.Fill),
+		s.Height(56),
+		s.Align(s.Center),
+		s.Gap(2),
+		s.Padding(0, 8),
+		s.Background(s.Palette.Background),
 		s.NoShrink(true),
-		s.Background(s.Palette.Surface),
-		s.BorderWidth(1, 0, 0, 0),
-		s.BorderColor(s.Palette.Border),
-	).Role(ui.RoleTabList).FocusGroup(ui.Horizontal)
-	bar.Children(func() {
-		ui.Box().Style(s.Dynamic(func() s.Attr {
-			return s.Of(
-				s.Position(s.Absolute),
-				s.Left(0),
-				s.Right(0),
-				s.Top(s.Percent(100)),
-				s.Height(safe.Get().Bottom),
-				s.Background(s.Palette.Surface),
-			)
-		}))
-		for i, t := range a.feeds {
-			index, tab := i, t
-			on := func() bool { return a.tab.Get() == index }
-			item := ui.Column().
-				Style(
-					s.Grow(1),
-					s.Height(64),
-					s.Align(s.Center),
-					s.Justify(s.Center),
-					s.Gap(2),
-					s.Cursor(s.CursorPointer),
-				).
-				Role(ui.RoleTab).
-				Label(func() string { return feedTabTitle(tab.feed) }).
-				Checked(on).
-				Focusable().
-				OnClick(func() {
-					if a.tab.Peek() != index {
-						a.tab.Set(index)
-						if width := ui.Current().Size().Get().Width; width > 0 {
-							a.pages.ScrollTo(float32(index)*width, 0)
-						}
-						return
-					}
-					if tab.list != nil {
-						tab.list.ScrollTo(0, s.Start, ui.Smooth)
-					}
-				})
-			item.Children(func() {
-				ui.Box().Style(s.Dynamic(func() s.Attr {
-					base := s.Of(
-						s.Width(56),
-						s.Height(30),
-						s.Radius(15),
+	).Children(func() {
+		tabs := make([]ui.Element, len(a.feeds))
+		tabRow := ui.Row().
+			Style(
+				s.Direction(s.Horizontal),
+				s.Grow(1),
+				s.Height(s.Fill),
+				s.Align(s.Center),
+				s.Gap(4),
+				s.Overflow(s.ScrollX),
+			).
+			Role(ui.RoleTabList).
+			FocusGroup(ui.Horizontal).
+			Scrollbars(false)
+		tabRow.Children(func() {
+			for i, t := range a.feeds {
+				index, tab := i, t
+				on := func() bool { return a.tab.Get() == index }
+				item := ui.Column().
+					Style(
+						s.Height(48),
 						s.Align(s.Center),
 						s.Justify(s.Center),
-					)
-					if on() {
-						return s.Of(base, s.Background(brand.Alpha(0.16)))
-					}
-					return s.Of(base, s.Background(s.Transparent))
-				})).Children(func() {
-					ui.Icon(tabIcon(tab.feed)).Style(s.Dynamic(func() s.Attr {
-						color := s.Palette.TextMuted
-						if on() {
-							color = brand
-						}
-						return s.Of(s.Width(23), s.Height(23), s.TextColor(color))
-					}))
+						s.NoShrink(true),
+						s.Cursor(s.CursorPointer),
+					).
+					Role(ui.RoleTab).
+					Label(func() string { return feedTabTitle(tab.feed) }).
+					Checked(on).
+					Focusable().
+					OnClick(func() { a.selectFeedTab(index) })
+				item.Ref(&tabs[index])
+				item.Children(func() {
+					ui.Box().
+						Style(s.Dynamic(func() s.Attr {
+							base := s.Of(
+								s.Height(36),
+								s.Padding(0, 14),
+								s.Radius(18),
+								s.Align(s.Center),
+								s.Justify(s.Center),
+							)
+							if on() {
+								return s.Of(base, s.Background(brand.Alpha(0.16)))
+							}
+							return s.Of(base, s.Background(s.Transparent))
+						})).
+						Children(func() {
+							ui.Text(func() string { return feedTabTitle(tab.feed) }).
+								Style(s.Dynamic(func() s.Attr {
+									if on() {
+										return s.Of(
+											s.FontSize(15),
+											s.FontWeight(s.Semibold),
+											s.TextColor(brand),
+											s.NoWrap(true),
+										)
+									}
+									return s.Of(
+										s.FontSize(15),
+										s.FontWeight(s.Medium),
+										s.TextColor(s.Palette.TextMuted),
+										s.NoWrap(true),
+									)
+								}))
+						})
 				})
-				ui.Text(func() string { return feedTabTitle(tab.feed) }).Style(s.Dynamic(func() s.Attr {
-					if on() {
-						return s.Of(
-							s.FontSize(12),
-							s.FontWeight(s.Semibold),
-							s.TextColor(brand),
-							s.NoWrap(true),
-						)
-					}
-					return s.Of(
-						s.FontSize(12),
-						s.FontWeight(s.Medium),
-						s.TextColor(s.Palette.TextMuted),
-						s.NoWrap(true),
-					)
-				}))
-			})
-		}
+			}
+		})
+		iconAction(iconUser, locales.AccountWindowTitle(), func() {
+			a.router.Push("/account")
+		})
+		ui.Watch(func() int { return a.tab.Get() }, func(index, _ int) {
+			if index >= 0 && index < len(tabs) {
+				tabs[index].ScrollIntoView(ui.ScrollIntoViewOptions{
+					Animation:        &ui.Smooth,
+					NearestContainer: true,
+				})
+			}
+		})
 	})
 }
 
-func tabIcon(feed hn.Feed) *ui.SVG {
-	switch feed {
-	case hn.FeedTop:
-		return iconTabTop
-	case hn.FeedNew:
-		return iconTabNew
-	case hn.FeedBest:
-		return iconTabBest
-	case hn.FeedAsk:
-		return iconTabAsk
-	case hn.FeedShow:
-		return iconTabShow
-	default:
-		return iconTabTop
+func (a *App) selectFeedTab(index int) {
+	if index < 0 || index >= len(a.feeds) {
+		return
 	}
+	if a.tab.Peek() != index {
+		a.tab.Set(index)
+		if width := ui.Current().Size().Get().Width; width > 0 {
+			a.pages.ScrollTo(float32(index)*width, 0)
+		}
+		return
+	}
+	if tab := a.feeds[index]; tab.list != nil {
+		tab.list.ScrollTo(0, s.Start, ui.Smooth)
+	}
+}
+
+func accountPlaceholder() {
+	ui.Column().
+		Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			s.Gap(12),
+			s.Padding(32, 32),
+		).
+		Children(func() {
+			ui.Icon(iconUser).Style(s.Width(40), s.Height(40), s.TextColor(s.Palette.TextMuted))
+			ui.Text(locales.AccountPlaceholder()).Style(
+				s.FontSize(15),
+				s.LineHeight(1.4),
+				s.TextColor(s.Palette.TextMuted),
+				s.TextAlign(s.Center),
+			)
+		})
 }
 
 // storyPage is one story route. With a comment id it starts at that

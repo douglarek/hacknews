@@ -9,9 +9,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// appTitle names the app where the system needs a window title. Feed pages
-// have no top bar: the bottom bar and the list's own header say where the
-// reader is. Story and Focus pages draw a top bar with a back button.
+// appTitle names the app where the system needs a window title. The feed
+// shell draws its own row of feed tabs and account entry; story and Focus
+// pages draw a top bar with a back button.
 const appTitle = "Hacknews"
 
 // API is the part of the Hacker News client the app uses. Tests replace
@@ -37,7 +37,7 @@ type App struct {
 	feeds []*feedTab
 	tab   *ui.Signal[int]
 	// pages is where the horizontal strip of feed panes rests: swiping it
-	// moves to a neighboring feed, and tapping the bottom bar scrolls it to
+	// moves to a neighboring feed, and tapping a top feed tab scrolls it to
 	// the chosen one.
 	pages  *ui.ScrollState
 	router *ui.Router
@@ -80,9 +80,9 @@ func New(api API) *App {
 }
 
 // Setup makes one full-screen window. Its root is a router: "/" is the
-// feed shell with the five destinations and its own bottom bar, while
-// story and Focus pages are pushed over it. A single window has no native
-// top bar; the detail pages draw the only one they need.
+// feed shell with the five feed tabs and the account entry, while story,
+// Focus and account pages are pushed over it. A single window has no
+// native top bar; the feed shell and detail pages draw their own.
 func (a *App) Setup() {
 	a.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:    appTitle,

@@ -21,7 +21,7 @@ func flickShell(tt *ui.Tester, x0, x1 float32) {
 }
 
 // TestShellSwipeSwitchesFeeds swipes between the first feeds, checks that
-// the bottom bar follows once a page settles, that the first page does not
+// the top tabs follow once a page settles, that the first page does not
 // wrap to the last on a swipe back, and that a bottom-bar tap still goes
 // straight to a far page without showing the ones in between.
 func TestShellSwipeSwitchesFeeds(t *testing.T) {
@@ -82,7 +82,7 @@ func TestShellSwipeSwitchesFeeds(t *testing.T) {
 	}
 }
 
-// TestShellTabFollowsVisiblePage ensures the bottom bar changes as soon
+// TestShellTabFollowsVisiblePage ensures the top tabs change as soon
 // as the new page covers most of the viewport, not only after the snap
 // animation has come to rest while the finger is still down.
 func TestShellTabFollowsVisiblePage(t *testing.T) {
@@ -111,16 +111,42 @@ func TestShellTabFollowsVisiblePage(t *testing.T) {
 	}
 	tt.Frame()
 	if a.tab.Peek() != 1 {
-		t.Fatalf("bottom bar still selects tab %d after the page is mostly New", a.tab.Peek())
+		t.Fatalf("top tabs still select tab %d after the page is mostly New", a.tab.Peek())
 	}
 	if !tt.Checked("New") || tt.Checked("Top") {
-		t.Fatalf("bottom bar does not show New while the page is mostly visible: %v", tt.Texts())
+		t.Fatalf("top tabs do not show New while the page is mostly visible: %v", tt.Texts())
 	}
 
 	tt.FingerUp(ui.Point{X: 100, Y: 420})
 	waitFor(t, tt, "New feed settled", func() bool {
 		return tt.Checked("New") && tt.HasText(newTitle) && !tt.HasText(topTitle)
 	})
+}
+
+// TestShellFeedTabsScrollSelectedIntoView makes the five tabs overflow a
+// narrow window and swipes through to the last feed. The selected tab
+// must have scrolled into view.
+func TestShellFeedTabsScrollSelectedIntoView(t *testing.T) {
+	a, _, _, _ := shellFixture(t)
+	tt := newShellTester(t, a, 900)
+	tt.Resize(280, 900)
+	waitFor(t, tt, "top and new feeds", func() bool {
+		return a.feeds[0].model.status.Peek() == feedReady &&
+			a.feeds[1].model.status.Peek() == feedReady
+	})
+	tt.Frame()
+
+	for want := 1; want <= 4; want++ {
+		flickShell(tt, 230, 50)
+		waitFor(t, tt, "next feed", func() bool { return a.tab.Peek() == want })
+	}
+	waitFor(t, tt, "Show tab in view", func() bool {
+		box, ok := tt.Find("Show")
+		return ok && box.X >= 0 && box.X+box.W <= 280
+	})
+	if top, ok := tt.Find("Top"); ok && top.X >= 0 && top.X+top.W <= 280 {
+		t.Errorf("tab strip did not scroll; Top is still fully visible at %+v", top)
+	}
 }
 
 // TestShellSwipeKeepsFeedScroll scrolls Top, swipes through New and Best
