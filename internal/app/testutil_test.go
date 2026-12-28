@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"net/http"
 	"runtime"
 	"slices"
 	"sync"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/douglarek/hacknews/internal/hn"
+	"github.com/douglarek/hacknews/internal/hnweb"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -128,10 +130,94 @@ func (f *fakeAPI) addItems(items ...hn.Item) {
 }
 
 func newTestApp(api API) *App {
-	a := New(api)
+	a := newApp(api, newFakeAccountSession())
 	// Tests do not have a real window to share from.
 	a.share = func(*mygo.Window, mygo.ShareOptions) error { return nil }
 	return a
+}
+
+// fakeAccountSession stands in for the WebView cookie store and the network
+// check. Its zero value is signed out.
+type fakeAccountSession struct {
+	mu          sync.Mutex
+	cookies     []*http.Cookie
+	account     hnweb.Account
+	cookiesErr  error
+	verifyErr   error
+	clearErr    error
+	verifyCalls int
+	clearCalls  int
+}
+
+func newFakeAccountSession() *fakeAccountSession {
+	return &fakeAccountSession{}
+}
+
+func (f *fakeAccountSession) Cookies() ([]*http.Cookie, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.cookiesErr != nil {
+		return nil, f.cookiesErr
+	}
+	return slices.Clone(f.cookies), nil
+}
+
+func (f *fakeAccountSession) Verify(ctx context.Context, _ []*http.Cookie) (hnweb.Account, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.verifyCalls++
+	if err := ctx.Err(); err != nil {
+		return hnweb.Account{}, err
+	}
+	if f.verifyErr != nil {
+		return hnweb.Account{}, f.verifyErr
+	}
+	if f.account.Username == "" {
+		return hnweb.Account{}, hnweb.ErrSignedOut
+	}
+	return f.account, nil
+}
+
+func (f *fakeAccountSession) Clear() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.clearCalls++
+	if f.clearErr != nil {
+		return f.clearErr
+	}
+	f.cookies = nil
+	f.account = hnweb.Account{}
+	return nil
+}
+
+func (f *fakeAccountSession) signIn(username string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cookies = []*http.Cookie{{
+		Name:   "user",
+		Value:  "test-session",
+		Domain: hnweb.WebHost,
+		Path:   "/",
+	}}
+	f.account = hnweb.Account{Username: username}
+}
+
+func (f *fakeAccountSession) failVerify(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.verifyErr = err
+}
+
+func (f *fakeAccountSession) failClear(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.clearErr = err
+}
+
+func (f *fakeAccountSession) calls() (verify, clear int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.verifyCalls, f.clearCalls
 }
 
 func sliceValues(m map[int]hn.Item) []hn.Item {

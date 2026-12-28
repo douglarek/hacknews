@@ -34,9 +34,12 @@ func (a *App) shellView() {
 					return
 				}
 				a.storyPage(r, story, 0)
+			case r.Match("/account/login"):
+				r.Title(locales.AccountSignInTitle())
+				a.pageWithTopBar(locales.AccountSignInTitle, nil, a.accountLoginPage)
 			case r.Match("/account"):
 				r.Title(locales.AccountWindowTitle())
-				a.pageWithTopBar(locales.AccountWindowTitle, nil, accountPlaceholder)
+				a.pageWithTopBar(locales.AccountWindowTitle, nil, func() { a.accountPage(r) })
 			case r.Match("/"):
 				r.Title(func() string {
 					return feedWindowTitle(a.feeds[a.tab.Get()].feed)
@@ -230,27 +233,6 @@ func (a *App) selectFeedTab(index int) {
 	if tab := a.feeds[index]; tab.list != nil {
 		tab.list.ScrollTo(0, s.Start, ui.Smooth)
 	}
-}
-
-func accountPlaceholder() {
-	ui.Column().
-		Style(
-			s.Width(s.Fill),
-			s.Height(s.Fill),
-			s.Align(s.Center),
-			s.Justify(s.Center),
-			s.Gap(12),
-			s.Padding(32, 32),
-		).
-		Children(func() {
-			ui.Icon(iconUser).Style(s.Width(40), s.Height(40), s.TextColor(s.Palette.TextMuted))
-			ui.Text(locales.AccountPlaceholder()).Style(
-				s.FontSize(15),
-				s.LineHeight(1.4),
-				s.TextColor(s.Palette.TextMuted),
-				s.TextAlign(s.Center),
-			)
-		})
 }
 
 // storyPage is one story route. With a comment id it starts at that

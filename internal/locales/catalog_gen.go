@@ -386,16 +386,148 @@ func (msgs Messages) AccountWindowTitle() string {
 	return Catalog.Format(msgs.locale, "accountWindowTitle", nil)
 }
 
-// AccountPlaceholder says "Sign in and settings are coming in a future update."
+// AccountSignInTitle says "Sign in"
 // in the language the app shows.
-func AccountPlaceholder() string {
-	return Catalog.Say("accountPlaceholder", nil)
+func AccountSignInTitle() string {
+	return Catalog.Say("accountSignInTitle", nil)
 }
 
-// AccountPlaceholder says "Sign in and settings are coming in a future update."
+// AccountSignInTitle says "Sign in"
 // in the language of msgs.
-func (msgs Messages) AccountPlaceholder() string {
-	return Catalog.Format(msgs.locale, "accountPlaceholder", nil)
+func (msgs Messages) AccountSignInTitle() string {
+	return Catalog.Format(msgs.locale, "accountSignInTitle", nil)
+}
+
+// AccountSignInLead says "Sign in to Hacker News"
+// in the language the app shows.
+func AccountSignInLead() string {
+	return Catalog.Say("accountSignInLead", nil)
+}
+
+// AccountSignInLead says "Sign in to Hacker News"
+// in the language of msgs.
+func (msgs Messages) AccountSignInLead() string {
+	return Catalog.Format(msgs.locale, "accountSignInLead", nil)
+}
+
+// AccountSignInBody says "Sign in on Hacker News' own page. Your password is entered there, never in this app."
+// in the language the app shows.
+func AccountSignInBody() string {
+	return Catalog.Say("accountSignInBody", nil)
+}
+
+// AccountSignInBody says "Sign in on Hacker News' own page. Your password is entered there, never in this app."
+// in the language of msgs.
+func (msgs Messages) AccountSignInBody() string {
+	return Catalog.Format(msgs.locale, "accountSignInBody", nil)
+}
+
+// AccountChecking says "Checking your Hacker News session…"
+// in the language the app shows.
+func AccountChecking() string {
+	return Catalog.Say("accountChecking", nil)
+}
+
+// AccountChecking says "Checking your Hacker News session…"
+// in the language of msgs.
+func (msgs Messages) AccountChecking() string {
+	return Catalog.Format(msgs.locale, "accountChecking", nil)
+}
+
+// AccountSignedInAs says "Signed in as"
+// in the language the app shows.
+func AccountSignedInAs() string {
+	return Catalog.Say("accountSignedInAs", nil)
+}
+
+// AccountSignedInAs says "Signed in as"
+// in the language of msgs.
+func (msgs Messages) AccountSignedInAs() string {
+	return Catalog.Format(msgs.locale, "accountSignedInAs", nil)
+}
+
+// AccountSignOut says "Sign out"
+// in the language the app shows.
+func AccountSignOut() string {
+	return Catalog.Say("accountSignOut", nil)
+}
+
+// AccountSignOut says "Sign out"
+// in the language of msgs.
+func (msgs Messages) AccountSignOut() string {
+	return Catalog.Format(msgs.locale, "accountSignOut", nil)
+}
+
+// AccountSignOutFailed says "Couldn't sign out. Try again."
+// in the language the app shows.
+func AccountSignOutFailed() string {
+	return Catalog.Say("accountSignOutFailed", nil)
+}
+
+// AccountSignOutFailed says "Couldn't sign out. Try again."
+// in the language of msgs.
+func (msgs Messages) AccountSignOutFailed() string {
+	return Catalog.Format(msgs.locale, "accountSignOutFailed", nil)
+}
+
+// AccountCheckFailedTitle says "Couldn't check your session"
+// in the language the app shows.
+func AccountCheckFailedTitle() string {
+	return Catalog.Say("accountCheckFailedTitle", nil)
+}
+
+// AccountCheckFailedTitle says "Couldn't check your session"
+// in the language of msgs.
+func (msgs Messages) AccountCheckFailedTitle() string {
+	return Catalog.Format(msgs.locale, "accountCheckFailedTitle", nil)
+}
+
+// AccountCheckFailedBody says "Check your connection and try again."
+// in the language the app shows.
+func AccountCheckFailedBody() string {
+	return Catalog.Say("accountCheckFailedBody", nil)
+}
+
+// AccountCheckFailedBody says "Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) AccountCheckFailedBody() string {
+	return Catalog.Format(msgs.locale, "accountCheckFailedBody", nil)
+}
+
+// AccountSignInUnavailableTitle says "Couldn't open Hacker News sign in"
+// in the language the app shows.
+func AccountSignInUnavailableTitle() string {
+	return Catalog.Say("accountSignInUnavailableTitle", nil)
+}
+
+// AccountSignInUnavailableTitle says "Couldn't open Hacker News sign in"
+// in the language of msgs.
+func (msgs Messages) AccountSignInUnavailableTitle() string {
+	return Catalog.Format(msgs.locale, "accountSignInUnavailableTitle", nil)
+}
+
+// AccountSignInUnavailableBody says "The sign-in page isn't available here. Go back and try again."
+// in the language the app shows.
+func AccountSignInUnavailableBody() string {
+	return Catalog.Say("accountSignInUnavailableBody", nil)
+}
+
+// AccountSignInUnavailableBody says "The sign-in page isn't available here. Go back and try again."
+// in the language of msgs.
+func (msgs Messages) AccountSignInUnavailableBody() string {
+	return Catalog.Format(msgs.locale, "accountSignInUnavailableBody", nil)
+}
+
+// AccountSignInFailedBody says "Check your connection and try again."
+// in the language the app shows.
+func AccountSignInFailedBody() string {
+	return Catalog.Say("accountSignInFailedBody", nil)
+}
+
+// AccountSignInFailedBody says "Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) AccountSignInFailedBody() string {
+	return Catalog.Format(msgs.locale, "accountSignInFailedBody", nil)
 }
 
 // ActionDismiss says "Dismiss notice"
