@@ -125,8 +125,6 @@ func storyHeader(d *storyDetail, now time.Time) {
 		s.Background(brandWash),
 		s.Padding(16, 18, 18, 18),
 		s.Gap(10),
-		s.BorderWidth(0, 0, 1, 0),
-		s.BorderColor(s.Palette.Border),
 	).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(kicker).Style(kickerText)
@@ -280,8 +278,6 @@ func focusContext(d *storyDetail) {
 		s.Background(brandWash),
 		s.Padding(10, 16, 12, 16),
 		s.Gap(3),
-		s.BorderWidth(0, 0, 1, 0),
-		s.BorderColor(s.Palette.Border),
 	).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Text(locales.StoryFocusKicker()).Style(kickerText)
