@@ -353,7 +353,7 @@ func describeFeedError(err error) string {
 	}
 }
 
-// feedTab is one destination of the bottom bar: its model and the list
+// feedTab is one destination of the feed tabs: its model and the list
 // currently showing it. The list is kept so tapping the selected tab
 // again can glide back to its first story.
 type feedTab struct {

@@ -28,6 +28,8 @@
   "feedRefreshFailed": "刷新失败，请下拉重试。",
   "feedLoadMoreFailed": "加载更多故事失败，请重试。",
   "feedPartialFailed": "{count} 篇故事未能加载。",
+  "accountWindowTitle": "账号",
+  "accountPlaceholder": "登录与设置将在后续版本提供。",
   "actionDismiss": "关闭提示",
   "actionBack": "返回",
   "actionBackToTop": "回到顶部",

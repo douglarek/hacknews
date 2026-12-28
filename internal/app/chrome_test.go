@@ -38,7 +38,7 @@ func settleRoute(tt *ui.Tester) {
 	tt.Advance(time.Second)
 }
 
-func TestShellHasOwnBottomBarAndNoTopBar(t *testing.T) {
+func TestShellHasTopFeedTabsAndAccountEntry(t *testing.T) {
 	a, _, story, _ := shellFixture(t)
 	tt := newShellTester(t, a, 900)
 	waitFor(t, tt, "top feed", func() bool { return a.feeds[0].model.status.Peek() == feedReady })
@@ -46,8 +46,11 @@ func TestShellHasOwnBottomBarAndNoTopBar(t *testing.T) {
 
 	for _, tab := range []string{"Top", "New", "Best", "Ask", "Show"} {
 		if !tt.HasText(tab) {
-			t.Errorf("bottom bar has no %q tab: %v", tab, tt.Texts())
+			t.Errorf("feed header has no %q tab: %v", tab, tt.Texts())
 		}
+	}
+	if !tt.HasText("Account") {
+		t.Errorf("feed header has no account entry: %v", tt.Texts())
 	}
 	if tt.HasText("Hacknews") {
 		t.Errorf("feed root still renders an app bar: %v", tt.Texts())
@@ -57,6 +60,13 @@ func TestShellHasOwnBottomBarAndNoTopBar(t *testing.T) {
 	}
 	if !tt.Checked("Top") || tt.Checked("New") {
 		t.Errorf("selected tabs: Top=%v New=%v", tt.Checked("Top"), tt.Checked("New"))
+	}
+	top, ok := tt.Find("Top")
+	if !ok {
+		t.Fatal("Top tab is not findable")
+	}
+	if top.Y >= 450 {
+		t.Errorf("Top tab is not in the top header: %+v", top)
 	}
 	if u := tt.Untracked(); len(u) > 0 {
 		t.Errorf("signals read outside bindings: %v", u)
@@ -141,7 +151,7 @@ func TestShellFocusRouteAndBackStack(t *testing.T) {
 		t.Errorf("Focus page is missing its chrome: %v", tt.Texts())
 	}
 	if tt.HasText("Best") {
-		t.Errorf("Focus page shows the feed shell's bottom bar: %v", tt.Texts())
+		t.Errorf("Focus page shows the feed shell's tabs: %v", tt.Texts())
 	}
 	if err := tt.Click("Back"); err != nil {
 		t.Fatal(err)
@@ -189,5 +199,33 @@ func TestShellRetapSelectedTabGlidesToTop(t *testing.T) {
 	waitFor(t, tt, "scroll back to the top", func() bool { return tt.HasText(first) })
 	if !tt.Checked("Top") {
 		t.Errorf("re-tapping the selected tab changed the selection: %v", tt.Texts())
+	}
+}
+
+func TestShellAccountPlaceholderRoute(t *testing.T) {
+	a, _, _, _ := shellFixture(t)
+	tt := newShellTester(t, a, 900)
+	waitFor(t, tt, "top feed", func() bool { return a.feeds[0].model.status.Peek() == feedReady })
+	tt.Frame()
+
+	if err := tt.Click("Account"); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	for _, want := range []string{"Back", "Account", "Sign in and settings are coming in a future update."} {
+		if !tt.HasText(want) {
+			t.Errorf("account placeholder page is missing %q: %v", want, tt.Texts())
+		}
+	}
+	if tt.HasText("Best") {
+		t.Errorf("account placeholder page shows the feed shell's tabs: %v", tt.Texts())
+	}
+
+	if err := tt.Click("Back"); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	if !tt.HasText("Best") || !tt.Checked("Top") {
+		t.Errorf("Back from account did not restore the feed tabs: %v", tt.Texts())
 	}
 }

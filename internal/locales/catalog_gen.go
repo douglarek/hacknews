@@ -374,6 +374,30 @@ func (msgs Messages) FeedPartialFailed(count int) string {
 	return Catalog.Format(msgs.locale, "feedPartialFailed", map[string]any{"count": count})
 }
 
+// AccountWindowTitle says "Account"
+// in the language the app shows.
+func AccountWindowTitle() string {
+	return Catalog.Say("accountWindowTitle", nil)
+}
+
+// AccountWindowTitle says "Account"
+// in the language of msgs.
+func (msgs Messages) AccountWindowTitle() string {
+	return Catalog.Format(msgs.locale, "accountWindowTitle", nil)
+}
+
+// AccountPlaceholder says "Sign in and settings are coming in a future update."
+// in the language the app shows.
+func AccountPlaceholder() string {
+	return Catalog.Say("accountPlaceholder", nil)
+}
+
+// AccountPlaceholder says "Sign in and settings are coming in a future update."
+// in the language of msgs.
+func (msgs Messages) AccountPlaceholder() string {
+	return Catalog.Format(msgs.locale, "accountPlaceholder", nil)
+}
+
 // ActionDismiss says "Dismiss notice"
 // in the language the app shows.
 func ActionDismiss() string {
