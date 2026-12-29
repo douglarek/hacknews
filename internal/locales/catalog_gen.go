@@ -974,18 +974,6 @@ func (msgs Messages) BrowserShareSource() string {
 	return Catalog.Format(msgs.locale, "browserShareSource", nil)
 }
 
-// BrowserCommentLabel says "Comment"
-// in the language the app shows.
-func BrowserCommentLabel() string {
-	return Catalog.Say("browserCommentLabel", nil)
-}
-
-// BrowserCommentLabel says "Comment"
-// in the language of msgs.
-func (msgs Messages) BrowserCommentLabel() string {
-	return Catalog.Format(msgs.locale, "browserCommentLabel", nil)
-}
-
 // TranslationStoryAction says "Translate story"
 // in the language the app shows.
 func TranslationStoryAction() string {

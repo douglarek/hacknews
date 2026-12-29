@@ -106,10 +106,7 @@ func (s linkSource) displayAuthor() string {
 
 func (s linkSource) kicker() string {
 	kicker := "HACKER NEWS"
-	switch {
-	case s.kind == linkSourceComment:
-		kicker += " · " + strings.ToUpper(locales.BrowserCommentLabel())
-	case s.tab != nil:
+	if s.tab != nil {
 		kicker += " · " + strings.ToUpper(feedTabTitle(s.tab.feed))
 	}
 	return kicker
