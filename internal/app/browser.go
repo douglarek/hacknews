@@ -68,6 +68,7 @@ func (a *App) openInAppBrowser(raw string, source linkSource) {
 func (a *App) browserPage(r *ui.Route) {
 	c := ui.Current()
 	r.KeepAlive(false)
+	r.Transition(ui.PageSlideFade)
 	visit, _ := strconv.Atoi(r.Param("visit"))
 	var source *linkSource
 	if saved, ok := a.browserSources[visit]; ok {
@@ -76,12 +77,17 @@ func (a *App) browserPage(r *ui.Route) {
 	target, ok := httpsBrowserTarget(r.Query("url"))
 	if !ok {
 		r.Title(locales.BrowserWindowTitle())
-		a.browserFallbackPage(source, "")
+		a.browserFallbackPage(source, "", nil, nil)
 		return
+	}
+	openTarget := func() { c.OpenURL(target.URL) }
+	copyTarget := func() {
+		c.WriteClipboard(target.URL)
+		c.Toast(locales.ActionLinkCopied())
 	}
 	if a.win == nil {
 		r.Title(locales.BrowserWindowTitle())
-		a.browserFallbackPage(source, target.Host)
+		a.browserFallbackPage(source, target.Host, openTarget, copyTarget)
 		return
 	}
 	wv, err := a.win.NewWebView(mygo.WebViewOptions{
@@ -89,7 +95,7 @@ func (a *App) browserPage(r *ui.Route) {
 	})
 	if err != nil {
 		r.Title(locales.BrowserWindowTitle())
-		a.browserFallbackPage(source, target.Host)
+		a.browserFallbackPage(source, target.Host, openTarget, copyTarget)
 		return
 	}
 	page := wv.Page()
@@ -131,6 +137,12 @@ func (a *App) browserPage(r *ui.Route) {
 	systemAction := func() {
 		if u := currentURL.Peek(); u != "" {
 			c.OpenURL(u)
+		}
+	}
+	copyLink := func() {
+		if u := currentURL.Peek(); u != "" {
+			c.WriteClipboard(u)
+			c.Toast(locales.ActionLinkCopied())
 		}
 	}
 
@@ -289,11 +301,11 @@ func (a *App) browserPage(r *ui.Route) {
 				ui.WebView(wv).Style(s.Grow(1))
 			})
 		})
-		a.browserBottomPanel(source, host.Get, closeBrowser, systemAction, refreshAction)
+		a.browserBottomPanel(source, host.Get, closeBrowser, systemAction, refreshAction, copyLink)
 	})
 }
 
-func (a *App) browserFallbackPage(source *linkSource, host string) {
+func (a *App) browserFallbackPage(source *linkSource, host string, openSystem, copyLink func()) {
 	ui.Column().Style(pageStyle).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
 			statusMessage(
@@ -303,6 +315,6 @@ func (a *App) browserFallbackPage(source *linkSource, host string) {
 				nil,
 			)
 		})
-		a.browserBottomPanel(source, func() string { return host }, func() { a.router.Back() }, nil, nil)
+		a.browserBottomPanel(source, func() string { return host }, func() { a.router.Back() }, openSystem, nil, copyLink)
 	})
 }
