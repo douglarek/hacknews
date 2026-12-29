@@ -1,13 +1,13 @@
 package app
 
 import (
+	"context"
 	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/douglarek/hacknews/internal/hn"
-	"github.com/douglarek/hacknews/internal/hnhtml"
 	"github.com/douglarek/hacknews/internal/locales"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -52,18 +52,28 @@ type storyDetail struct {
 	newComments *ui.Signal[int]
 	newAnchor   int
 	jumpTo      *ui.Signal[int]
+
+	// translation holds this story's translated title and self text.
+	translation    translationState
+	translationRev *ui.Signal[int]
+
+	// ctx is canceled when the page is discarded. Translation requests
+	// derive from it, so a page the reader left stops waiting.
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
 // newStoryDetail makes the model of one story or Focus page. The route's
 // story seeds the signal a refresh replaces.
 func newStoryDetail(a *App, tab *feedTab, story hn.Item) *storyDetail {
 	return &storyDetail{
-		app:         a,
-		tab:         tab,
-		story:       ui.NewSignalFunc(story, sameItem),
-		refreshing:  ui.NewSignal(false),
-		newComments: ui.NewSignal(0),
-		jumpTo:      ui.NewSignal(0),
+		app:            a,
+		tab:            tab,
+		story:          ui.NewSignalFunc(story, sameItem),
+		refreshing:     ui.NewSignal(false),
+		newComments:    ui.NewSignal(0),
+		jumpTo:         ui.NewSignal(0),
+		translationRev: ui.NewSignal(0),
 	}
 }
 
@@ -110,6 +120,7 @@ type storyRow struct {
 func (a *App) storyView(d *storyDetail) {
 	c := ui.Current()
 	now := c.Now()
+	d.beginTranslationPage()
 	d.store = newThreadStore(a.api, c, d.roots, d.focusRootID)
 	d.scroll = ui.NewScrollState()
 	ui.OnCleanup(d.store.Close)
@@ -205,11 +216,15 @@ func (a *App) storyView(d *storyDetail) {
 
 func storyHeader(d *storyDetail, now time.Time) {
 	c := ui.Current()
-	ui.Dynamic(func() { storyHeaderBody(d, now, c) })
+	ui.Dynamic(func() {
+		d.translationRev.Get()
+		storyHeaderBody(d, now, c)
+	})
 }
 
 func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 	story := d.story.Get()
+	tr := d.storyTranslationView(story, c.Locale())
 	target := storyTarget(story)
 	kicker := "HACKER NEWS"
 	if d.tab != nil {
@@ -240,11 +255,18 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 			}
 		})
 
-		title := story.Title
+		title := tr.title
 		if title == "" {
 			title = locales.FeedUntitled()
 		}
 		ui.Text(title).Style(largeTitleText)
+		if tr.phase == translationReady {
+			translationNote(
+				translationNoteText(tr.sourceLanguage, tr.showingOriginal),
+				translationNoteAction(tr.showingOriginal),
+				d.storyTranslationAction,
+			)
+		}
 
 		if domain := story.Domain(); domain != "" {
 			ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
@@ -284,6 +306,16 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 				textToggleIcon(expanded)
 			}
 
+			if tr.canTranslate {
+				translationButton(
+					storyIconButtonStyle,
+					tr.phase,
+					tr.showingOriginal,
+					locales.TranslationStoryAction(),
+					d.storyTranslationAction,
+				)
+			}
+
 			share := iconAction(iconShare, locales.ActionShareStory(), func() {
 				if err := d.app.share(d.app.win, mygo.ShareOptions{URL: target, Title: story.Title}); err != nil {
 					c.Toast(locales.StoryShareUnavailable())
@@ -313,12 +345,16 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 			ui.Show(expanded, func() {
 				body := ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
 				body.Children(func() {
-					renderBlocks(hnhtml.Parse(story.Text), func(raw string) {
+					renderBlocks(tr.blocks, func(raw string) {
 						d.app.openExternal(c, raw)
 					})
 				})
 				body.Selectable()
 			})
+		}
+
+		if tr.phase == translationFailed {
+			translationFailureRow(d.storyTranslationAction)
 		}
 	})
 }

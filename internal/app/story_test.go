@@ -32,6 +32,9 @@ func newStoryTester(t *testing.T, d *storyDetail, height float32) *ui.Tester {
 		if d.store != nil {
 			d.store.Close()
 		}
+		if d.cancel != nil {
+			d.cancel()
+		}
 	})
 	return tt
 }

@@ -950,6 +950,150 @@ func (msgs Messages) BrowserUnavailableBody() string {
 	return Catalog.Format(msgs.locale, "browserUnavailableBody", nil)
 }
 
+// TranslationStoryAction says "Translate story"
+// in the language the app shows.
+func TranslationStoryAction() string {
+	return Catalog.Say("translationStoryAction", nil)
+}
+
+// TranslationStoryAction says "Translate story"
+// in the language of msgs.
+func (msgs Messages) TranslationStoryAction() string {
+	return Catalog.Format(msgs.locale, "translationStoryAction", nil)
+}
+
+// TranslationCommentAction says "Translate comment"
+// in the language the app shows.
+func TranslationCommentAction() string {
+	return Catalog.Say("translationCommentAction", nil)
+}
+
+// TranslationCommentAction says "Translate comment"
+// in the language of msgs.
+func (msgs Messages) TranslationCommentAction() string {
+	return Catalog.Format(msgs.locale, "translationCommentAction", nil)
+}
+
+// TranslationTranslating says "Translating…"
+// in the language the app shows.
+func TranslationTranslating() string {
+	return Catalog.Say("translationTranslating", nil)
+}
+
+// TranslationTranslating says "Translating…"
+// in the language of msgs.
+func (msgs Messages) TranslationTranslating() string {
+	return Catalog.Format(msgs.locale, "translationTranslating", nil)
+}
+
+// TranslationRetry says "Retry translation"
+// in the language the app shows.
+func TranslationRetry() string {
+	return Catalog.Say("translationRetry", nil)
+}
+
+// TranslationRetry says "Retry translation"
+// in the language of msgs.
+func (msgs Messages) TranslationRetry() string {
+	return Catalog.Format(msgs.locale, "translationRetry", nil)
+}
+
+// TranslationDone says "Translated"
+// in the language the app shows.
+func TranslationDone() string {
+	return Catalog.Say("translationDone", nil)
+}
+
+// TranslationDone says "Translated"
+// in the language of msgs.
+func (msgs Messages) TranslationDone() string {
+	return Catalog.Format(msgs.locale, "translationDone", nil)
+}
+
+// TranslationFrom says "Translated from {language}"
+// in the language the app shows.
+func TranslationFrom(language string) string {
+	return Catalog.Say("translationFrom", map[string]any{"language": language})
+}
+
+// TranslationFrom says "Translated from {language}"
+// in the language of msgs.
+func (msgs Messages) TranslationFrom(language string) string {
+	return Catalog.Format(msgs.locale, "translationFrom", map[string]any{"language": language})
+}
+
+// TranslationOriginal says "Showing original"
+// in the language the app shows.
+func TranslationOriginal() string {
+	return Catalog.Say("translationOriginal", nil)
+}
+
+// TranslationOriginal says "Showing original"
+// in the language of msgs.
+func (msgs Messages) TranslationOriginal() string {
+	return Catalog.Format(msgs.locale, "translationOriginal", nil)
+}
+
+// TranslationShowOriginal says "Show original"
+// in the language the app shows.
+func TranslationShowOriginal() string {
+	return Catalog.Say("translationShowOriginal", nil)
+}
+
+// TranslationShowOriginal says "Show original"
+// in the language of msgs.
+func (msgs Messages) TranslationShowOriginal() string {
+	return Catalog.Format(msgs.locale, "translationShowOriginal", nil)
+}
+
+// TranslationShowTranslation says "Show translation"
+// in the language the app shows.
+func TranslationShowTranslation() string {
+	return Catalog.Say("translationShowTranslation", nil)
+}
+
+// TranslationShowTranslation says "Show translation"
+// in the language of msgs.
+func (msgs Messages) TranslationShowTranslation() string {
+	return Catalog.Format(msgs.locale, "translationShowTranslation", nil)
+}
+
+// TranslationFailed says "Translation failed. Check your connection and try again."
+// in the language the app shows.
+func TranslationFailed() string {
+	return Catalog.Say("translationFailed", nil)
+}
+
+// TranslationFailed says "Translation failed. Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) TranslationFailed() string {
+	return Catalog.Format(msgs.locale, "translationFailed", nil)
+}
+
+// TranslationLanguageEnglish says "English"
+// in the language the app shows.
+func TranslationLanguageEnglish() string {
+	return Catalog.Say("translationLanguageEnglish", nil)
+}
+
+// TranslationLanguageEnglish says "English"
+// in the language of msgs.
+func (msgs Messages) TranslationLanguageEnglish() string {
+	return Catalog.Format(msgs.locale, "translationLanguageEnglish", nil)
+}
+
+// TranslationLanguageChinese says "Chinese"
+// in the language the app shows.
+func TranslationLanguageChinese() string {
+	return Catalog.Say("translationLanguageChinese", nil)
+}
+
+// TranslationLanguageChinese says "Chinese"
+// in the language of msgs.
+func (msgs Messages) TranslationLanguageChinese() string {
+	return Catalog.Format(msgs.locale, "translationLanguageChinese", nil)
+}
+
 // ActionDismiss says "Dismiss notice"
 // in the language the app shows.
 func ActionDismiss() string {

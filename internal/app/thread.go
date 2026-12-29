@@ -49,6 +49,10 @@ type commentNode struct {
 	item   hn.Item
 	blocks []hnhtml.Block
 
+	// translation holds this comment's translated blocks and which text they
+	// belong to. It is read through rev, like the item and blocks.
+	translation translationState
+
 	status    *ui.Signal[commentStatus]
 	errMsg    *ui.Signal[string]
 	collapsed *ui.Signal[bool]
