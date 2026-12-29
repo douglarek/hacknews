@@ -1,0 +1,512 @@
+package app
+
+import (
+	"strings"
+	"unicode"
+
+	"github.com/douglarek/hacknews/internal/hn"
+	"github.com/douglarek/hacknews/internal/hnhtml"
+	"github.com/douglarek/hacknews/internal/locales"
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+type linkSourceKind uint8
+
+const (
+	linkSourceStory linkSourceKind = iota
+	linkSourceComment
+)
+
+const (
+	linkSourceBodyLimit = 600
+
+	// browserSourceHandleHeight is the top strip of the source sheet, where
+	// the reader drags it down to give the page more room. The handle sits
+	// inside the sheet, so that its grabber and the source's top padding
+	// keep the expanded card the same shape on every page.
+	browserSourceHandleHeight float32 = 28
+	// browserSourceDragSlop is how far a press may wander before it stops
+	// being a tap of the handle and becomes a drag of the sheet.
+	browserSourceDragSlop float32 = 4
+)
+
+// linkSource is the story or comment that held the link being read. It is
+// snapshot when the link opens: the browser page shows it at the bottom
+// while the reader moves through the web page.
+type linkSource struct {
+	kind       linkSourceKind
+	author     string
+	title      string
+	body       string
+	domain     string
+	points     int
+	comments   int
+	shareURL   string
+	shareTitle string
+	tab        *feedTab
+}
+
+func (d *storyDetail) linkSourceForStory(story hn.Item, title string) linkSource {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		title = locales.FeedUntitled()
+	}
+	return linkSource{
+		kind:       linkSourceStory,
+		author:     strings.TrimSpace(story.By),
+		title:      title,
+		domain:     story.Domain(),
+		points:     story.Score,
+		comments:   commentTotal(story),
+		shareURL:   storyTarget(story),
+		shareTitle: title,
+		tab:        d.tab,
+	}
+}
+
+func (d *storyDetail) linkSourceForComment(story hn.Item, n *commentNode, blocks []hnhtml.Block) linkSource {
+	title := strings.TrimSpace(story.Title)
+	body := linkSourceText(blocks)
+	if body == "" {
+		body = title
+	}
+	return linkSource{
+		kind:       linkSourceComment,
+		author:     commentAuthor(n.item),
+		title:      title,
+		body:       clipLinkSourceText(body),
+		shareURL:   n.item.HackerNewsURL(),
+		shareTitle: title,
+		tab:        d.tab,
+	}
+}
+
+func linkSourceText(blocks []hnhtml.Block) string {
+	var b strings.Builder
+	for i, block := range blocks {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		if block.Kind == hnhtml.Code {
+			b.WriteString(block.Code)
+			continue
+		}
+		for _, run := range block.Runs {
+			b.WriteString(run.Text)
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func clipLinkSourceText(text string) string {
+	runes := []rune(text)
+	if len(runes) <= linkSourceBodyLimit {
+		return text
+	}
+	return string(runes[:linkSourceBodyLimit]) + "…"
+}
+
+func (s linkSource) displayAuthor() string {
+	if author := strings.TrimSpace(s.author); author != "" {
+		return author
+	}
+	return "Hacker News"
+}
+
+func (s linkSource) kicker() string {
+	kicker := "HACKER NEWS"
+	if s.tab != nil {
+		kicker += " · " + strings.ToUpper(feedTabTitle(s.tab.feed))
+	}
+	return kicker
+}
+
+func (s linkSource) meta() string {
+	parts := make([]string, 0, 3)
+	if s.domain != "" {
+		parts = append(parts, s.domain)
+	}
+	if s.points > 0 {
+		parts = append(parts, locales.FeedPoints(s.points))
+	}
+	parts = append(parts, locales.FeedComments(s.comments))
+	return strings.Join(parts, " · ")
+}
+
+var (
+	browserControlStyle = s.Of(
+		s.Width(40),
+		s.Height(40),
+		s.Padding(0),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Radius(20),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(1),
+		s.BorderColor(s.Palette.Border),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.12)}),
+		s.TextColor(s.Palette.Text),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+		s.NoShrink(true),
+	)
+	browserDomainStyle = s.Of(
+		s.Grow(1),
+		s.Height(40),
+		s.Padding(0, 16),
+		s.Radius(20),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(1),
+		s.BorderColor(s.Palette.Border),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.12)}),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+	)
+	browserSourceSheetStyle = s.Of(
+		s.Width(s.Fill),
+		s.Background(s.Palette.Surface),
+		s.Radius(18, 18, 0, 0),
+		s.BorderWidth(1, 0, 0, 0),
+		s.BorderColor(s.Palette.Border),
+		// A finger that pulls the sheet down clips the source above the
+		// sheet's edge as the page takes over the space.
+		s.Overflow(s.Clip),
+	)
+	browserSourceHandleStyle = s.Of(
+		s.Width(s.Fill),
+		s.Height(browserSourceHandleHeight),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.NoShrink(true),
+	)
+	browserSourceGrabberStyle = s.Of(
+		s.Width(36),
+		s.Height(4),
+		s.Radius(2),
+		s.Background(s.Palette.BorderStrong),
+	)
+	browserSourceActionStyle = s.Of(
+		s.Width(40),
+		s.Height(40),
+		s.Padding(0),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Radius(20),
+		s.Background(s.Transparent),
+		s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+		s.NoShrink(true),
+	)
+)
+
+func (a *App) browserBottomPanel(source *linkSource, host func() string, closeBrowser, openSystem, refresh func()) {
+	ui.Column().
+		Style(s.Width(s.Fill), s.NoShrink(true)).
+		Children(func() {
+			a.browserToolbar(host, closeBrowser, openSystem, refresh)
+			if source != nil {
+				a.browserSourceSheet(source, closeBrowser)
+			}
+		})
+}
+
+func (a *App) browserToolbar(host func() string, closeBrowser, openSystem, refresh func()) {
+	ui.Row().
+		Style(
+			s.Width(s.Fill),
+			s.Align(s.Center),
+			s.Gap(8),
+			s.Padding(8, 12, 8, 12),
+		).
+		Children(func() {
+			browserControlButton(iconClose, locales.ActionClose(), closeBrowser)
+			ui.Box().Style(browserDomainStyle).Children(func() {
+				ui.Text(host).Style(
+					s.FontSize(13),
+					s.FontWeight(s.Medium),
+					s.MaxLines(1),
+					s.TextAlign(s.Center),
+				)
+			})
+			if openSystem != nil {
+				browserControlButton(iconExternal, locales.BrowserOpenInSystem(), openSystem)
+			}
+			if refresh != nil {
+				browserControlButton(iconRefresh, locales.ActionReload(), refresh)
+			}
+		})
+}
+
+func browserControlButton(icon *ui.SVG, label string, onClick func()) ui.Element {
+	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(browserControlStyle).OnClick(onClick)
+	btn.Children(func() {
+		ui.Icon(icon).Style(s.Width(20), s.Height(20), s.NoShrink(true))
+	})
+	return btn
+}
+
+func (a *App) browserSourceSheet(source *linkSource, onDiscussion func()) {
+	c := ui.Current()
+	safe := c.SafeArea()
+	// height is the sheet's height while it follows the finger or sits at
+	// its short handle. Zero means the open sheet sizes to its source.
+	height := ui.NewSignal(float32(0))
+	contentShown := ui.NewSignal(true)
+	open := ui.NewSignal(true)
+	var sheet ui.Element
+	var fullHeight float32
+	var dragStartX, dragStartY, dragStartH float32
+	var dragging, moved bool
+
+	setOpen := func(want bool) {
+		if want {
+			height.Set(0)
+			contentShown.Set(true)
+		} else {
+			if h := sheet.Bounds().H; h > browserSourceHandleHeight {
+				fullHeight = h
+			}
+			height.Set(browserSourceHandleHeight)
+			contentShown.Set(false)
+		}
+		open.Set(want)
+	}
+	toggle := func() {
+		setOpen(!open.Peek())
+	}
+
+	ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		ui.Column().
+			Style(
+				browserSourceSheetStyle,
+				s.Dynamic(func() s.Attr {
+					if h := height.Get(); h > 0 {
+						return s.Height(h)
+					}
+					return s.Height(s.Auto)
+				}),
+			).
+			Children(func() {
+				browserSourceHandle(locales.BrowserSourceCard(), open,
+					func(ev ui.PointerEvent) {
+						switch ev.Kind {
+						case ui.PointerPress:
+							if ev.Button != 0 || dragging {
+								return
+							}
+							dragging, moved = true, false
+							dragStartX, dragStartY = ev.Window.X, ev.Window.Y
+							if open.Peek() {
+								if h := sheet.Bounds().H; h > browserSourceHandleHeight {
+									fullHeight = h
+								}
+								dragStartH = max(fullHeight, browserSourceHandleHeight)
+								contentShown.Set(true)
+							} else {
+								dragStartH = browserSourceHandleHeight
+								contentShown.Set(false)
+							}
+							height.Set(dragStartH)
+						case ui.PointerMove:
+							if !dragging {
+								return
+							}
+							dx := ev.Window.X - dragStartX
+							dy := ev.Window.Y - dragStartY
+							if !moved {
+								if dx <= browserSourceDragSlop && dx >= -browserSourceDragSlop &&
+									dy <= browserSourceDragSlop && dy >= -browserSourceDragSlop {
+									return
+								}
+								moved = true
+							}
+							h := dragStartH - dy
+							if fullHeight > browserSourceHandleHeight {
+								h = min(h, fullHeight)
+							}
+							h = max(h, browserSourceHandleHeight)
+							height.Set(h)
+							contentShown.Set(h > browserSourceHandleHeight+1)
+						case ui.PointerRelease:
+							if !dragging {
+								return
+							}
+							dragging = false
+							if !moved {
+								toggle()
+								return
+							}
+							middle := browserSourceHandleHeight + (fullHeight-browserSourceHandleHeight)/2
+							setOpen(height.Peek() >= middle)
+						case ui.PointerCancel:
+							if !dragging {
+								return
+							}
+							dragging, moved = false, false
+							if open.Peek() {
+								height.Set(0)
+								contentShown.Set(true)
+							} else {
+								height.Set(browserSourceHandleHeight)
+								contentShown.Set(false)
+							}
+						}
+					},
+					func(k ui.KeyEvent) bool {
+						if k.Mods != 0 || k.Repeat {
+							return false
+						}
+						if k.Key != ui.KeyEnter && k.Key != ui.KeySpace {
+							return false
+						}
+						toggle()
+						return true
+					},
+				)
+				ui.Show(func() bool { return contentShown.Get() }, func() {
+					a.browserSourceDetails(source, onDiscussion)
+				})
+			}).
+			Ref(&sheet)
+		// Keep the sheet's surface under the system's bottom inset. It sits
+		// outside the clipped sheet so the gesture area stays painted while
+		// the source itself is cut away.
+		ui.Box().Style(s.Dynamic(func() s.Attr {
+			return s.Of(
+				s.Position(s.Absolute),
+				s.Left(0),
+				s.Right(0),
+				s.Top(s.Percent(100)),
+				s.Height(safe.Get().Bottom),
+				s.Background(s.Palette.Surface),
+			)
+		}))
+	})
+}
+
+func browserSourceHandle(label string, open *ui.Signal[bool], onPointer func(ui.PointerEvent), onKey func(ui.KeyEvent) bool) ui.Element {
+	handle := ui.Column().
+		Style(browserSourceHandleStyle).
+		Focusable().
+		Role(ui.RoleButton).
+		Label(label).
+		Expanded(open).
+		DragAxis(s.Vertical).
+		OnPointer(onPointer).
+		OnKey(onKey)
+	handle.Children(func() {
+		ui.Box().Style(browserSourceGrabberStyle)
+	})
+	return handle
+}
+
+func (a *App) browserSourceDetails(source *linkSource, onDiscussion func()) {
+	c := ui.Current()
+	author := source.displayAuthor()
+	ui.Column().
+		Style(
+			s.Width(s.Fill),
+			s.Padding(4, contentInset, 14, contentInset),
+			s.Gap(8),
+		).
+		Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+				browserSourceAvatar(author)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+					ui.Text(author).Style(
+						s.FontSize(14.5),
+						s.FontWeight(s.Semibold),
+						s.MaxLines(1),
+					)
+					ui.Text(source.kicker()).Style(
+						s.FontSize(11.5),
+						s.TextColor(s.Palette.TextMuted),
+						s.MaxLines(1),
+					)
+				})
+			})
+			if source.kind == linkSourceComment {
+				ui.Text(source.body).Style(
+					s.FontSize(14),
+					s.LineHeight(1.4),
+					s.MaxLines(3),
+				)
+			} else {
+				ui.Text(source.title).Style(
+					s.FontSize(15.5),
+					s.FontWeight(s.Semibold),
+					s.LineHeight(1.3),
+					s.MaxLines(2),
+				)
+				ui.Text(source.meta()).Style(
+					s.FontSize(12),
+					s.TextColor(s.Palette.TextMuted),
+					s.MaxLines(1),
+				)
+			}
+			ui.Row().
+				Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), s.PaddingTop(2)).
+				Children(func() {
+					browserSourceAction(iconChat, locales.BrowserBackToDiscussion(), onDiscussion)
+					browserSourceAction(iconShare, locales.BrowserShareSource(), func() {
+						if a.share == nil {
+							c.Toast(locales.StoryShareUnavailable())
+							return
+						}
+						if err := a.share(a.win, mygo.ShareOptions{
+							URL:   source.shareURL,
+							Title: source.shareTitle,
+						}); err != nil {
+							c.Toast(locales.StoryShareUnavailable())
+						}
+					})
+				})
+		})
+}
+
+func browserSourceAction(icon *ui.SVG, label string, onClick func()) ui.Element {
+	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(browserSourceActionStyle).OnClick(onClick)
+	btn.Children(func() {
+		ui.Icon(icon).Style(s.Width(20), s.Height(20), s.NoShrink(true))
+	})
+	return btn
+}
+
+func browserSourceAvatar(author string) ui.Element {
+	badge := ui.Box().Style(
+		s.Width(36),
+		s.Height(36),
+		s.Radius(18),
+		s.Background(brandWash),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.NoShrink(true),
+	)
+	initial := linkSourceInitial(author)
+	badge.Children(func() {
+		if initial == "" {
+			ui.Icon(iconUser).Style(s.Width(18), s.Height(18), s.TextColor(brand))
+			return
+		}
+		ui.Text(initial).Style(
+			s.FontSize(15),
+			s.FontWeight(s.Semibold),
+			s.TextColor(brand),
+		)
+	})
+	return badge
+}
+
+func linkSourceInitial(name string) string {
+	for _, r := range strings.TrimSpace(name) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return strings.ToUpper(string(r))
+		}
+	}
+	return ""
+}

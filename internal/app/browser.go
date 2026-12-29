@@ -42,22 +42,23 @@ func httpsBrowserTarget(raw string) (browserTarget, bool) {
 // item links are handled by the caller before reaching this; Android release
 // builds do not allow the HTTP cleartext that an HTTP page would need, so
 // those links also stay with the system browser.
-func (a *App) openExternal(c *ui.Context, raw string) {
+func (a *App) openExternal(c *ui.Context, raw string, source linkSource) {
 	if a.linkMode.Peek() == linkModeInApp {
 		if target, ok := httpsBrowserTarget(raw); ok {
-			a.openInAppBrowser(target.URL)
+			a.openInAppBrowser(target.URL, source)
 			return
 		}
 	}
 	c.OpenURL(raw)
 }
 
-func (a *App) openInAppBrowser(raw string) {
+func (a *App) openInAppBrowser(raw string, source linkSource) {
 	target, ok := httpsBrowserTarget(raw)
 	if !ok {
 		return
 	}
 	a.browserVisit++
+	a.browserSources[a.browserVisit] = source
 	location := "/browser/" + strconv.Itoa(a.browserVisit) + "?url=" + url.QueryEscape(target.URL)
 	a.router.Push(location)
 }
@@ -67,15 +68,20 @@ func (a *App) openInAppBrowser(raw string) {
 func (a *App) browserPage(r *ui.Route) {
 	c := ui.Current()
 	r.KeepAlive(false)
+	visit, _ := strconv.Atoi(r.Param("visit"))
+	var source *linkSource
+	if saved, ok := a.browserSources[visit]; ok {
+		source = &saved
+	}
 	target, ok := httpsBrowserTarget(r.Query("url"))
 	if !ok {
 		r.Title(locales.BrowserWindowTitle())
-		a.browserUnavailablePage("")
+		a.browserFallbackPage(source, "")
 		return
 	}
 	if a.win == nil {
 		r.Title(locales.BrowserWindowTitle())
-		a.browserUnavailablePage(target.Host)
+		a.browserFallbackPage(source, target.Host)
 		return
 	}
 	wv, err := a.win.NewWebView(mygo.WebViewOptions{
@@ -83,7 +89,7 @@ func (a *App) browserPage(r *ui.Route) {
 	})
 	if err != nil {
 		r.Title(locales.BrowserWindowTitle())
-		a.browserUnavailablePage(target.Host)
+		a.browserFallbackPage(source, target.Host)
 		return
 	}
 	page := wv.Page()
@@ -103,6 +109,12 @@ func (a *App) browserPage(r *ui.Route) {
 	r.Title(title)
 
 	closed := false
+	closeBrowser := func() {
+		if closed {
+			return
+		}
+		a.router.Back()
+	}
 	goBack := func() {
 		if closed {
 			return
@@ -246,6 +258,16 @@ func (a *App) browserPage(r *ui.Route) {
 			loadFailed.Set(true)
 		}
 	}
+	refreshAction := func() {
+		if closed {
+			return
+		}
+		if loadFailed.Peek() {
+			retry()
+			return
+		}
+		page.Reload()
+	}
 	if err := page.LoadURL(target.URL); err != nil {
 		c.Post(func() {
 			if !closed {
@@ -255,64 +277,32 @@ func (a *App) browserPage(r *ui.Route) {
 	}
 
 	ui.Column().Style(pageStyle).Children(func() {
-		a.browserTopBar(title, host.Get, goBack, systemAction)
-		ui.Show(func() bool { return loadFailed.Get() }, func() {
-			statusMessage(
-				iconCloudOff,
-				locales.BrowserLoadFailedTitle(),
-				locales.BrowserLoadFailedBody(),
-				retry,
-			)
-		}, func() {
-			ui.WebView(wv).Style(s.Grow(1))
-		})
-	})
-}
-
-func (a *App) browserTopBar(title, host func() string, back, openSystem func()) {
-	ui.Row().Style(
-		s.Width(s.Fill),
-		s.Height(56),
-		s.Align(s.Center),
-		s.Gap(2),
-		s.Padding(0, 12, 0, 6),
-		s.Background(s.Palette.Background),
-		s.NoShrink(true),
-	).Children(func() {
-		iconAction(iconChevronLeft, locales.ActionBack(), back)
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
-			ui.Text(title).Style(
-				s.FontSize(15),
-				s.FontWeight(s.Semibold),
-				s.MaxLines(1),
-			)
-			ui.Show(func() bool {
-				h := strings.TrimSpace(host())
-				return h != "" && !strings.EqualFold(strings.TrimSpace(title()), h)
-			}, func() {
-				ui.Text(host).Style(
-					s.FontSize(11.5),
-					s.TextColor(s.Palette.TextMuted),
-					s.MaxLines(1),
+		ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+			ui.Show(func() bool { return loadFailed.Get() }, func() {
+				statusMessage(
+					iconCloudOff,
+					locales.BrowserLoadFailedTitle(),
+					locales.BrowserLoadFailedBody(),
+					retry,
 				)
+			}, func() {
+				ui.WebView(wv).Style(s.Grow(1))
 			})
 		})
-		if openSystem != nil {
-			iconAction(iconExternal, locales.BrowserOpenInSystem(), openSystem)
-		}
+		a.browserBottomPanel(source, host.Get, closeBrowser, systemAction, refreshAction)
 	})
 }
 
-func (a *App) browserUnavailablePage(host string) {
-	title := func() string { return locales.BrowserWindowTitle() }
-	hostFn := func() string { return host }
+func (a *App) browserFallbackPage(source *linkSource, host string) {
 	ui.Column().Style(pageStyle).Children(func() {
-		a.browserTopBar(title, hostFn, func() { a.router.Back() }, nil)
-		statusMessage(
-			iconCloudOff,
-			locales.BrowserUnavailableTitle(),
-			locales.BrowserUnavailableBody(),
-			nil,
-		)
+		ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+			statusMessage(
+				iconCloudOff,
+				locales.BrowserUnavailableTitle(),
+				locales.BrowserUnavailableBody(),
+				nil,
+			)
+		})
+		a.browserBottomPanel(source, func() string { return host }, func() { a.router.Back() }, nil, nil)
 	})
 }

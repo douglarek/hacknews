@@ -950,6 +950,42 @@ func (msgs Messages) BrowserUnavailableBody() string {
 	return Catalog.Format(msgs.locale, "browserUnavailableBody", nil)
 }
 
+// BrowserBackToDiscussion says "Back to discussion"
+// in the language the app shows.
+func BrowserBackToDiscussion() string {
+	return Catalog.Say("browserBackToDiscussion", nil)
+}
+
+// BrowserBackToDiscussion says "Back to discussion"
+// in the language of msgs.
+func (msgs Messages) BrowserBackToDiscussion() string {
+	return Catalog.Format(msgs.locale, "browserBackToDiscussion", nil)
+}
+
+// BrowserShareSource says "Share"
+// in the language the app shows.
+func BrowserShareSource() string {
+	return Catalog.Say("browserShareSource", nil)
+}
+
+// BrowserShareSource says "Share"
+// in the language of msgs.
+func (msgs Messages) BrowserShareSource() string {
+	return Catalog.Format(msgs.locale, "browserShareSource", nil)
+}
+
+// BrowserSourceCard says "Source card"
+// in the language the app shows.
+func BrowserSourceCard() string {
+	return Catalog.Say("browserSourceCard", nil)
+}
+
+// BrowserSourceCard says "Source card"
+// in the language of msgs.
+func (msgs Messages) BrowserSourceCard() string {
+	return Catalog.Format(msgs.locale, "browserSourceCard", nil)
+}
+
 // TranslationStoryAction says "Translate story"
 // in the language the app shows.
 func TranslationStoryAction() string {
@@ -1092,6 +1128,18 @@ func TranslationLanguageChinese() string {
 // in the language of msgs.
 func (msgs Messages) TranslationLanguageChinese() string {
 	return Catalog.Format(msgs.locale, "translationLanguageChinese", nil)
+}
+
+// ActionClose says "Close"
+// in the language the app shows.
+func ActionClose() string {
+	return Catalog.Say("actionClose", nil)
+}
+
+// ActionClose says "Close"
+// in the language of msgs.
+func (msgs Messages) ActionClose() string {
+	return Catalog.Format(msgs.locale, "actionClose", nil)
 }
 
 // ActionDismiss says "Dismiss notice"

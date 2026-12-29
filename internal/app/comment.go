@@ -199,7 +199,10 @@ func (d *storyDetail) commentHeader(n *commentNode) {
 	})
 
 	header.ContextMenu(func(m *ui.Menu) {
-		m.Item(locales.ActionOpenOnHN()).OnClick(func() { d.app.openExternal(c, n.item.HackerNewsURL()) })
+		m.Item(locales.ActionOpenOnHN()).OnClick(func() {
+			d.app.openExternal(c, n.item.HackerNewsURL(), d.linkSourceForComment(d.story.Peek(), n,
+				d.commentTranslationView(n, c.Locale()).blocks))
+		})
 		m.Item(locales.ActionCopyCommentLink()).OnClick(func() {
 			c.WriteClipboard(n.item.HackerNewsURL())
 			c.Toast(locales.ActionLinkCopied())
@@ -225,7 +228,8 @@ func (d *storyDetail) commentBody(n *commentNode) {
 		tr := d.commentTranslationView(n, c.Locale())
 		body.Children(func() {
 			renderBlocks(tr.blocks, func(raw string) {
-				d.app.openExternal(c, raw)
+				d.app.openExternal(c, raw, d.linkSourceForComment(d.story.Peek(), n,
+					d.commentTranslationView(n, c.Locale()).blocks))
 			})
 		})
 		body.Selectable()
