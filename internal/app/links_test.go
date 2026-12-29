@@ -563,6 +563,21 @@ func TestBrowserDomainMenuOffersSystemAndCopy(t *testing.T) {
 	}
 }
 
+func TestBrowserPageCloseTransition(t *testing.T) {
+	tt := openBrowserWithSource(t)
+	if err := tt.Click(locales.ActionClose()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(50 * time.Millisecond)
+	if !tt.HasText(locales.BrowserUnavailableTitle()) || !tt.HasText(locales.StoryReadArticle()) {
+		t.Errorf("the browser page disappeared before its exit transition: %v", tt.Texts())
+	}
+	settleRoute(tt)
+	if tt.HasText(locales.BrowserUnavailableTitle()) || !tt.HasText(locales.StoryReadArticle()) {
+		t.Errorf("the browser page did not leave after its exit transition: %v", tt.Texts())
+	}
+}
+
 func TestHTTPStoryLinkUsesSystemBrowser(t *testing.T) {
 	a, _, story := linkedFixture(t, "http://example.com/feed-story")
 	tt := newShellTester(t, a, 900)
