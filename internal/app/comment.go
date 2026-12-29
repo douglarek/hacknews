@@ -156,6 +156,7 @@ func (d *storyDetail) commentHeader(n *commentNode) {
 	c := ui.Current()
 	author := commentAuthor(n.item)
 	age := relativeAge(n.item.Time, c.Now(), c.Locale())
+	tr := d.commentTranslationView(n, c.Locale())
 
 	header := ui.Row().Style(
 		s.Width(s.Fill),
@@ -180,6 +181,15 @@ func (d *storyDetail) commentHeader(n *commentNode) {
 		}
 		ui.Box().Style(s.Grow(1))
 
+		if tr.canTranslate && !n.item.Deleted && !n.item.Dead {
+			translationButton(
+				iconButtonStyle,
+				tr.phase,
+				tr.showingOriginal,
+				locales.TranslationCommentAction(),
+				func() { d.commentTranslationAction(n) },
+			)
+		}
 		if len(n.item.Kids) > 0 && !(d.focused && n.id == d.focusRootID) {
 			iconAction(iconFocus, locales.ActionFocusByAuthor(author), func() {
 				d.app.openFocus(d, n)
@@ -212,12 +222,23 @@ func (d *storyDetail) commentBody(n *commentNode) {
 	case n.item.HasText():
 		body := ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
 		c := ui.Current()
+		tr := d.commentTranslationView(n, c.Locale())
 		body.Children(func() {
-			renderBlocks(n.blocks, func(raw string) {
+			renderBlocks(tr.blocks, func(raw string) {
 				d.app.openExternal(c, raw)
 			})
 		})
 		body.Selectable()
+		switch tr.phase {
+		case translationReady:
+			translationNote(
+				translationNoteText(tr.sourceLanguage, tr.showingOriginal),
+				translationNoteAction(tr.showingOriginal),
+				func() { d.commentTranslationAction(n) },
+			)
+		case translationFailed:
+			translationFailureRow(func() { d.commentTranslationAction(n) })
+		}
 	}
 }
 

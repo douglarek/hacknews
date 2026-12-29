@@ -64,6 +64,10 @@ type App struct {
 	// builds and surviving its visits.
 	updates *updater
 
+	// translator turns the title, self text and comments into the language
+	// the app is showing. The client keeps the session's translation cache.
+	translator textTranslator
+
 	// linkMode is where external links open: in the app's browser or in
 	// the system browser. New sets the production persistence hooks;
 	// tests can leave them nil or replace the saver.
@@ -94,6 +98,7 @@ func newApp(api API, session accountSession) *App {
 		stories:    make(map[int]storyRoute),
 		account:    newAccountModel(session),
 		updates:    newDefaultUpdater(),
+		translator: newDefaultTranslator(),
 		linkMode:   ui.NewSignal(linkModeInApp),
 		share: func(win *mygo.Window, o mygo.ShareOptions) error {
 			return win.Share(o)
