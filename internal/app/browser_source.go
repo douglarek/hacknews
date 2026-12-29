@@ -161,9 +161,8 @@ var (
 		s.NoShrink(true),
 	)
 	browserDomainStyle = s.Of(
-		s.Grow(1),
 		s.Height(browserControlSize),
-		s.Padding(0, 6),
+		s.Padding(0, 8, 0, 2),
 		s.Radius(20),
 		s.Background(s.Palette.Surface),
 		s.BorderWidth(1),
@@ -216,15 +215,29 @@ var (
 	browserSourceSheetAnimation = ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.EaseOut}
 )
 
-func (a *App) browserBottomPanel(source *linkSource, host func() string, closeBrowser, openSystem, refresh, copyLink func()) {
-	ui.Column().
-		Style(s.Width(s.Fill), s.NoShrink(true)).
-		Children(func() {
-			a.browserToolbar(host, closeBrowser, openSystem, refresh, copyLink)
-			if source != nil {
-				a.browserSourceSheet(source, closeBrowser)
-			}
+// browserPageContent builds the browser route: the page fills the window,
+// the controls float over its bottom edge, and the source sheet sits
+// beneath the page.
+func (a *App) browserPageContent(source *linkSource, host func() string, closeBrowser, openSystem, refresh, copyLink func(), content func()) {
+	ui.Column().Style(pageStyle).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+			content()
+			ui.Column().
+				Style(
+					s.Position(s.Absolute),
+					s.Left(0),
+					s.Right(0),
+					s.Bottom(0),
+				).
+				PassThrough(true).
+				Children(func() {
+					a.browserToolbar(host, closeBrowser, openSystem, refresh, copyLink)
+				})
 		})
+		if source != nil {
+			a.browserSourceSheet(source, closeBrowser)
+		}
+	})
 }
 
 func (a *App) browserToolbar(host func() string, closeBrowser, openSystem, refresh, copyLink func()) {
@@ -234,29 +247,30 @@ func (a *App) browserToolbar(host func() string, closeBrowser, openSystem, refre
 			s.Width(s.Fill),
 			s.Align(s.Center),
 			s.Gap(8),
-			s.Padding(8, 12, 8, 12),
+			s.Padding(4, 12, 4, 12),
 		).
+		PassThrough(true).
 		Children(func() {
 			browserControlButton(iconClose, locales.ActionClose(), closeBrowser)
-			ui.Row().Style(browserDomainStyle).Children(func() {
-				if hasMenu {
-					// Balance the trailing menu so the domain stays in
-					// the middle of the pill.
-					ui.Box().Style(s.Width(browserControlSize), s.NoShrink(true))
-				}
-				ui.Text(host).Style(
-					s.Grow(1),
-					s.MinWidth(0),
-					s.FontSize(13),
-					s.FontWeight(s.Medium),
-					s.MaxLines(1),
-					s.TextAlign(s.Center),
-					s.Ellipsis("…"),
-				)
-				if hasMenu {
-					browserDomainMenuButton(openSystem, copyLink)
-				}
-			})
+			ui.Row().
+				Style(s.Grow(1), s.Justify(s.Center), s.MinWidth(0)).
+				PassThrough(true).
+				Children(func() {
+					ui.Row().Style(browserDomainStyle).Children(func() {
+						ui.Text(host).Style(
+							s.MinWidth(0),
+							s.FontSize(13),
+							s.FontWeight(s.Medium),
+							s.TextColor(s.Palette.TextMuted),
+							s.SingleLine(true),
+							s.TextAlign(s.Center),
+							s.Ellipsis("…"),
+						)
+						if hasMenu {
+							browserDomainMenuButton(openSystem, copyLink)
+						}
+					})
+				})
 			if refresh != nil {
 				browserControlButton(iconRefresh, locales.ActionReload(), refresh)
 			}
@@ -273,9 +287,9 @@ func browserControlButton(icon *ui.SVG, label string, onClick func()) ui.Element
 
 func browserDomainMenuButton(openSystem, copyLink func()) ui.Element {
 	label := locales.BrowserMoreActions()
-	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(browserIconActionStyle)
+	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(browserIconActionStyle, s.Width(32))
 	btn.Children(func() {
-		ui.Icon(iconDots).Style(s.Width(20), s.Height(20), s.NoShrink(true))
+		ui.Icon(iconDotsVertical).Style(s.Width(20), s.Height(20), s.NoShrink(true))
 	})
 	btn.Menu(func(m *ui.Menu) {
 		if openSystem != nil {

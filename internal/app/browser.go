@@ -288,33 +288,27 @@ func (a *App) browserPage(r *ui.Route) {
 		})
 	}
 
-	ui.Column().Style(pageStyle).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
-			ui.Show(func() bool { return loadFailed.Get() }, func() {
-				statusMessage(
-					iconCloudOff,
-					locales.BrowserLoadFailedTitle(),
-					locales.BrowserLoadFailedBody(),
-					retry,
-				)
-			}, func() {
-				ui.WebView(wv).Style(s.Grow(1))
-			})
+	a.browserPageContent(source, host.Get, closeBrowser, systemAction, refreshAction, copyLink, func() {
+		ui.Show(func() bool { return loadFailed.Get() }, func() {
+			statusMessage(
+				iconCloudOff,
+				locales.BrowserLoadFailedTitle(),
+				locales.BrowserLoadFailedBody(),
+				retry,
+			)
+		}, func() {
+			ui.WebView(wv).Style(s.Grow(1))
 		})
-		a.browserBottomPanel(source, host.Get, closeBrowser, systemAction, refreshAction, copyLink)
 	})
 }
 
 func (a *App) browserFallbackPage(source *linkSource, host string, openSystem, copyLink func()) {
-	ui.Column().Style(pageStyle).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
-			statusMessage(
-				iconCloudOff,
-				locales.BrowserUnavailableTitle(),
-				locales.BrowserUnavailableBody(),
-				nil,
-			)
-		})
-		a.browserBottomPanel(source, func() string { return host }, func() { a.router.Back() }, openSystem, nil, copyLink)
+	a.browserPageContent(source, func() string { return host }, func() { a.router.Back() }, openSystem, nil, copyLink, func() {
+		statusMessage(
+			iconCloudOff,
+			locales.BrowserUnavailableTitle(),
+			locales.BrowserUnavailableBody(),
+			nil,
+		)
 	})
 }
