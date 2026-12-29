@@ -82,6 +82,7 @@
   "browserUnavailableBody": "This link can't be shown in the app. Go back and try again.",
   "browserBackToDiscussion": "Back to discussion",
   "browserShareSource": "Share",
+  "browserSourceCard": "Source card",
   "translationStoryAction": "Translate story",
   "translationCommentAction": "Translate comment",
   "translationTranslating": "Translating…",

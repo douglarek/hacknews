@@ -333,6 +333,125 @@ func TestStoryReadArticleOpensInAppBrowserByDefault(t *testing.T) {
 	}
 }
 
+func openBrowserWithSource(t *testing.T) *ui.Tester {
+	t.Helper()
+	a, _, story := linkedFixture(t, "https://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "the outside link")
+	if err := tt.Click(locales.StoryReadArticle()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "in-app browser with a source card", func() bool {
+		return tt.HasText(locales.BrowserUnavailableTitle()) && tt.HasText(locales.BrowserSourceCard())
+	})
+	return tt
+}
+
+func TestBrowserSourceHandleCollapses(t *testing.T) {
+	tt := openBrowserWithSource(t)
+	before, ok := tt.Find(locales.BrowserUnavailableTitle())
+	if !ok {
+		t.Fatal("the browser's fallback message is not findable")
+	}
+	access, ok := tt.AccessByRole(ui.RoleButton, locales.BrowserSourceCard())
+	if !ok {
+		t.Fatalf("the source handle is not an accessible button: %v", tt.AccessAll())
+	}
+	if !access.Expanded {
+		t.Error("the source handle does not report that its card is open")
+	}
+
+	if err := tt.Click(locales.BrowserSourceCard()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	if tt.HasText(locales.BrowserBackToDiscussion()) || tt.HasText("Feed story about links") {
+		t.Errorf("the source card stayed visible after using its handle: %v", tt.Texts())
+	}
+	if !tt.HasText(locales.BrowserSourceCard()) {
+		t.Errorf("the collapse handle disappeared: %v", tt.Texts())
+	}
+	if access, ok := tt.AccessByRole(ui.RoleButton, locales.BrowserSourceCard()); !ok || access.Expanded {
+		t.Errorf("the collapsed handle's accessibility state = %+v, found %v", access, ok)
+	}
+	after, ok := tt.Find(locales.BrowserUnavailableTitle())
+	if !ok {
+		t.Fatal("the browser's fallback message disappeared after collapsing the source")
+	}
+	if after.Center().Y <= before.Center().Y+20 {
+		t.Errorf("collapsing the source did not give the browser more room: message %v -> %v", before, after)
+	}
+
+	if err := tt.Click(locales.BrowserSourceCard()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	if !tt.HasText(locales.BrowserBackToDiscussion()) || !tt.HasText("Feed story about links") {
+		t.Errorf("the source card did not come back after using its handle: %v", tt.Texts())
+	}
+	if access, ok := tt.AccessByRole(ui.RoleButton, locales.BrowserSourceCard()); !ok || !access.Expanded {
+		t.Errorf("the reopened handle's accessibility state = %+v, found %v", access, ok)
+	}
+}
+
+func TestBrowserSourceHandleKeyboard(t *testing.T) {
+	tt := openBrowserWithSource(t)
+	if err := tt.Focus(locales.BrowserSourceCard()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	settleRoute(tt)
+	if tt.HasText(locales.BrowserBackToDiscussion()) {
+		t.Errorf("Enter on the source handle did not collapse its card: %v", tt.Texts())
+	}
+	tt.Key(0, ui.KeySpace)
+	settleRoute(tt)
+	if !tt.HasText(locales.BrowserBackToDiscussion()) {
+		t.Errorf("Space on the source handle did not expand its card: %v", tt.Texts())
+	}
+}
+
+func TestBrowserSourceHandleDrag(t *testing.T) {
+	tt := openBrowserWithSource(t)
+	before, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the source handle is not findable")
+	}
+	from := before.Center()
+	tt.FingerDown(from)
+	tt.FingerMove(ui.Point{X: from.X, Y: from.Y + 20})
+	tt.Frame()
+	tt.FingerMove(ui.Point{X: from.X, Y: 890})
+	tt.Frame()
+	tt.FingerUp(ui.Point{X: from.X, Y: 890})
+	settleRoute(tt)
+	if tt.HasText(locales.BrowserBackToDiscussion()) || tt.HasText("Feed story about links") {
+		t.Errorf("dragging the source handle down left the source showing: %v", tt.Texts())
+	}
+	if access, ok := tt.AccessByRole(ui.RoleButton, locales.BrowserSourceCard()); !ok || access.Expanded {
+		t.Errorf("after a downward drag the handle's state = %+v, found %v", access, ok)
+	}
+	after, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the collapsed source handle is not findable")
+	}
+	if after.Y <= before.Y {
+		t.Errorf("the source handle did not move down with the drag: %v -> %v", before, after)
+	}
+
+	from = after.Center()
+	tt.FingerDown(from)
+	tt.FingerMove(ui.Point{X: from.X, Y: from.Y - 20})
+	tt.Frame()
+	tt.FingerMove(ui.Point{X: from.X, Y: 80})
+	tt.Frame()
+	tt.FingerUp(ui.Point{X: from.X, Y: 80})
+	settleRoute(tt)
+	if !tt.HasText(locales.BrowserBackToDiscussion()) || !tt.HasText("Feed story about links") {
+		t.Errorf("dragging the source handle up did not restore the source: %v", tt.Texts())
+	}
+}
+
 func TestHTTPStoryLinkUsesSystemBrowser(t *testing.T) {
 	a, _, story := linkedFixture(t, "http://example.com/feed-story")
 	tt := newShellTester(t, a, 900)

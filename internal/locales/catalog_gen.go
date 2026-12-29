@@ -974,6 +974,18 @@ func (msgs Messages) BrowserShareSource() string {
 	return Catalog.Format(msgs.locale, "browserShareSource", nil)
 }
 
+// BrowserSourceCard says "Source card"
+// in the language the app shows.
+func BrowserSourceCard() string {
+	return Catalog.Say("browserSourceCard", nil)
+}
+
+// BrowserSourceCard says "Source card"
+// in the language of msgs.
+func (msgs Messages) BrowserSourceCard() string {
+	return Catalog.Format(msgs.locale, "browserSourceCard", nil)
+}
+
 // TranslationStoryAction says "Translate story"
 // in the language the app shows.
 func TranslationStoryAction() string {
