@@ -184,6 +184,33 @@ func parseDigest(raw string) (string, error) {
 	return raw, nil
 }
 
+// VerifyFile checks that the file at path has the release's SHA-256 digest.
+// A mismatch is reported as ErrChecksumMismatch; a missing file or digest is
+// another error.
+func VerifyFile(path, digest string) error {
+	want, err := parseDigest(digest)
+	if err != nil {
+		return err
+	}
+	if want == "" {
+		return errors.New("canary: release has no APK digest")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	hasher := sha256.New()
+	if _, err := io.Copy(hasher, f); err != nil {
+		return err
+	}
+	got := hex.EncodeToString(hasher.Sum(nil))
+	if !strings.EqualFold(got, want) {
+		return fmt.Errorf("%w: got %s, want %s", ErrChecksumMismatch, got, want)
+	}
+	return nil
+}
+
 // digestFromSums reads the SHA256SUMS asset of a release for the digest of
 // name, for releases whose assets carry no digest of their own.
 func (c *Client) digestFromSums(ctx context.Context, assets []assetJSON, name string) (string, error) {

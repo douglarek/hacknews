@@ -3,6 +3,7 @@ package canary
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -223,5 +224,27 @@ func TestVersionFromAPKName(t *testing.T) {
 		if _, ok := VersionFromAPKName(name); ok {
 			t.Errorf("VersionFromAPKName(%q) = true, want false", name)
 		}
+	}
+}
+
+func TestVerifyFile(t *testing.T) {
+	content := []byte("downloaded apk bytes")
+	path := filepath.Join(t.TempDir(), "update.apk")
+	if err := os.WriteFile(path, content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(content)
+	digest := hex.EncodeToString(sum[:])
+	if err := VerifyFile(path, "sha256:"+digest); err != nil {
+		t.Errorf("VerifyFile on a matching file: %v", err)
+	}
+	if err := VerifyFile(path, strings.Repeat("0", sha256.Size*2)); !errors.Is(err, ErrChecksumMismatch) {
+		t.Errorf("VerifyFile on a wrong digest = %v, want checksum mismatch", err)
+	}
+	if err := VerifyFile(filepath.Join(t.TempDir(), "missing.apk"), digest); err == nil {
+		t.Error("VerifyFile on a missing file succeeded")
+	}
+	if err := VerifyFile(path, ""); err == nil {
+		t.Error("VerifyFile without a digest succeeded")
 	}
 }

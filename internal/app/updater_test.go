@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -288,6 +290,97 @@ func TestUpdaterCleansInstalledAndStaleAPKsOnStart(t *testing.T) {
 			names = append(names, entry.Name())
 		}
 		t.Errorf("files left after startup cleanup = %v, want only %s", names, keep)
+	}
+}
+
+func TestAccountInstallsAlreadyDownloadedAPKWithoutDownloading(t *testing.T) {
+	a, _, _, _ := shellFixture(t)
+	content := []byte("already downloaded canary apk")
+	sum := sha256.Sum256(content)
+	release := canary.Release{
+		Version: newerTestVersion,
+		APKName: "hacknews-" + newerTestVersion + ".apk",
+		Digest:  hex.EncodeToString(sum[:]),
+	}
+	client := &fakeUpdateClient{release: release, content: content}
+	installer := &fakeUpdateInstaller{can: true}
+	u := withTestUpdater(t, a, client, installer, currentTestVersion)
+	apkPath := filepath.Join(u.updateDir, release.APKName)
+	if err := os.WriteFile(apkPath, content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tt := openSettingsForUpdater(t, a)
+
+	if err := tt.Click(locales.SettingsUpdateCheck()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "cached APK offered for install", func() bool {
+		return a.updates.phase.Peek() == updateReady &&
+			tt.HasText(locales.SettingsUpdateReady()) &&
+			tt.HasText(locales.SettingsUpdateInstall())
+	})
+	if latest, download := client.calls(); latest != 1 || download != 0 {
+		t.Fatalf("after checking a cached APK: latest %d download %d, want 1/0", latest, download)
+	}
+
+	if err := tt.Click(locales.SettingsUpdateInstall()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "cached APK installed", func() bool {
+		return a.updates.phase.Peek() == updateInstalling
+	})
+	if _, installed := installer.state(); len(installed) != 1 || installed[0] != apkPath {
+		t.Errorf("installed = %v, want [%s]", installed, apkPath)
+	}
+	if latest, download := client.calls(); latest != 1 || download != 0 {
+		t.Errorf("after installing a cached APK: latest %d download %d, want 1/0", latest, download)
+	}
+}
+
+func TestAccountReplacesCorruptDownloadedAPK(t *testing.T) {
+	a, _, _, _ := shellFixture(t)
+	content := []byte("good canary apk")
+	sum := sha256.Sum256(content)
+	release := canary.Release{
+		Version: newerTestVersion,
+		APKName: "hacknews-" + newerTestVersion + ".apk",
+		Digest:  hex.EncodeToString(sum[:]),
+	}
+	client := &fakeUpdateClient{release: release, content: content}
+	installer := &fakeUpdateInstaller{can: true}
+	u := withTestUpdater(t, a, client, installer, currentTestVersion)
+	apkPath := filepath.Join(u.updateDir, release.APKName)
+	if err := os.WriteFile(apkPath, []byte("corrupt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tt := openSettingsForUpdater(t, a)
+
+	if err := tt.Click(locales.SettingsUpdateCheck()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "corrupt APK replaced by an offer to download", func() bool {
+		return a.updates.phase.Peek() == updateAvailable &&
+			tt.HasText(locales.SettingsUpdateAvailable(newerTestVersion))
+	})
+	if _, err := os.Stat(apkPath); !os.IsNotExist(err) {
+		t.Errorf("corrupt APK still exists: %v", err)
+	}
+	if _, download := client.calls(); download != 0 {
+		t.Errorf("check downloaded the corrupt APK instead of discarding it: %d", download)
+	}
+
+	if err := tt.Click(locales.SettingsUpdateDownload()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "fresh download ready", func() bool {
+		return a.updates.phase.Peek() == updateReady
+	})
+	got, err := os.ReadFile(apkPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(content) {
+		t.Errorf("downloaded APK = %q, want %q", got, content)
 	}
 }
 

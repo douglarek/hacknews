@@ -127,10 +127,23 @@ func (u *updater) check(c *ui.Context) {
 	u.phase.Set(updateChecking)
 	client := u.client
 	current := u.currentVersion
+	// Find a previously downloaded copy before going to the network, so an
+	// update that is already in the cache only needs its digest checked.
+	dir, _ := u.updatesDir()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
 		rel, err := client.Latest(ctx)
+		ready := ""
+		if err == nil && dir != "" && canary.Newer(current, rel.Version) {
+			candidate := filepath.Join(dir, rel.APKName)
+			if verr := canary.VerifyFile(candidate, rel.Digest); verr == nil {
+				ready = candidate
+			} else if errors.Is(verr, canary.ErrChecksumMismatch) {
+				// A damaged copy is no use; drop it so the download replaces it.
+				_ = os.Remove(candidate)
+			}
+		}
 		c.Post(func() {
 			u.checking = false
 			if err != nil {
@@ -140,11 +153,19 @@ func (u *updater) check(c *ui.Context) {
 			}
 			u.release = rel
 			u.latestVersion.Set(rel.Version)
-			if canary.Newer(current, rel.Version) {
-				u.phase.Set(updateAvailable)
-			} else {
+			if !canary.Newer(current, rel.Version) {
 				u.phase.Set(updateUpToDate)
+				return
 			}
+			if ready != "" {
+				// The APK is already here and passed its SHA-256 check:
+				// offer install, not another download.
+				u.apkPath = ready
+				u.progress.Set(1)
+				u.phase.Set(updateReady)
+				return
+			}
+			u.phase.Set(updateAvailable)
 		})
 	}()
 }
@@ -276,6 +297,16 @@ func (u *updater) cleanupCache() {
 // settings page: the next tap sees the granted permission and installs.
 func (u *updater) install(c *ui.Context) {
 	if u == nil || u.installer == nil || u.apkPath == "" || u.downloading {
+		return
+	}
+	if _, err := os.Stat(u.apkPath); err != nil {
+		// The cached APK went away; go back to offering a download.
+		u.apkPath = ""
+		if u.release.Version != "" {
+			u.phase.Set(updateAvailable)
+		} else {
+			u.phase.Set(updateIdle)
+		}
 		return
 	}
 	allowed, err := u.installer.CanInstall()
