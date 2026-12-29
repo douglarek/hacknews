@@ -90,8 +90,13 @@ func (a *App) browserPage(r *ui.Route) {
 		a.browserFallbackPage(source, target.Host, openTarget, copyTarget)
 		return
 	}
+	scrollMarker := browserScrollMarker()
 	wv, err := a.win.NewWebView(mygo.WebViewOptions{
-		Page: mygo.PageOptions{Untrusted: true, PinchZoom: true},
+		Page: mygo.PageOptions{
+			Untrusted:     true,
+			PinchZoom:     true,
+			PreloadScript: browserScrollScript(scrollMarker),
+		},
 	})
 	if err != nil {
 		r.Title(locales.BrowserWindowTitle())
@@ -103,6 +108,7 @@ func (a *App) browserPage(r *ui.Route) {
 	host := ui.NewSignal(target.Host)
 	pageTitle := ui.NewSignal("")
 	currentURL := ui.NewSignal(target.URL)
+	sourceScroll := ui.NewSignal(browserScrollEvent{})
 	title := func() string {
 		if t := strings.TrimSpace(pageTitle.Get()); t != "" {
 			return t
@@ -249,6 +255,26 @@ func (a *App) browserPage(r *ui.Route) {
 			loadFailed.Set(true)
 		})
 	})
+	// The preload script reports only the scroll direction. It runs before
+	// the page's own scripts, and this listener is in place before the page
+	// loads, so MyGo's console wrapper is part of the page from the start.
+	var scrollSeq int64
+	offConsole := page.OnConsoleMessage(func(m mygo.ConsoleMessage) {
+		if closed {
+			return
+		}
+		direction := browserScrollDirection(m.Text, scrollMarker)
+		if direction == 0 {
+			return
+		}
+		c.Post(func() {
+			if closed {
+				return
+			}
+			scrollSeq++
+			sourceScroll.Set(browserScrollEvent{direction: direction, seq: scrollSeq})
+		})
+	})
 
 	ui.OnCleanup(func() {
 		closed = true
@@ -256,6 +282,7 @@ func (a *App) browserPage(r *ui.Route) {
 		offDidNavigate()
 		offPageTitle()
 		offDidFail()
+		offConsole()
 		page.SetWindowOpenHandler(nil)
 		wv.Destroy()
 	})
@@ -288,7 +315,7 @@ func (a *App) browserPage(r *ui.Route) {
 		})
 	}
 
-	a.browserPageContent(source, host.Get, closeBrowser, systemAction, refreshAction, copyLink, func() {
+	a.browserPageContent(source, sourceScroll, host.Get, closeBrowser, systemAction, refreshAction, copyLink, func() {
 		ui.Show(func() bool { return loadFailed.Get() }, func() {
 			statusMessage(
 				iconCloudOff,
@@ -303,7 +330,7 @@ func (a *App) browserPage(r *ui.Route) {
 }
 
 func (a *App) browserFallbackPage(source *linkSource, host string, openSystem, copyLink func()) {
-	a.browserPageContent(source, func() string { return host }, func() { a.router.Back() }, openSystem, nil, copyLink, func() {
+	a.browserPageContent(source, nil, func() string { return host }, func() { a.router.Back() }, openSystem, nil, copyLink, func() {
 		statusMessage(
 			iconCloudOff,
 			locales.BrowserUnavailableTitle(),

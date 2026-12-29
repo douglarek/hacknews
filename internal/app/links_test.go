@@ -442,18 +442,6 @@ func TestBrowserSourceHandleDrag(t *testing.T) {
 	if after.Y <= before.Y {
 		t.Errorf("the source handle did not move down with the drag: %v -> %v", before, after)
 	}
-
-	from = after.Center()
-	tt.FingerDown(from)
-	tt.FingerMove(ui.Point{X: from.X, Y: from.Y - 20})
-	tt.Frame()
-	tt.FingerMove(ui.Point{X: from.X, Y: 80})
-	tt.Frame()
-	tt.FingerUp(ui.Point{X: from.X, Y: 80})
-	settleRoute(tt)
-	if !tt.HasText(locales.BrowserBackToDiscussion()) || !tt.HasText("Feed story about links") {
-		t.Errorf("dragging the source handle up did not restore the source: %v", tt.Texts())
-	}
 }
 
 func TestBrowserSourceHandleAnimates(t *testing.T) {
@@ -522,6 +510,31 @@ func TestBrowserSourceHandleSwipesUpToExit(t *testing.T) {
 	}
 	if got := tt.OpenedURLs(); len(got) != 0 {
 		t.Errorf("leaving the browser by its handle opened the system browser: %v", got)
+	}
+}
+
+func TestBrowserSourceHandleSwipesUpWhenCollapsed(t *testing.T) {
+	tt := openBrowserWithSource(t)
+	if err := tt.Click(locales.BrowserSourceCard()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	handle, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the collapsed source handle is not findable")
+	}
+	from := handle.Center()
+	up := ui.Point{X: from.X, Y: from.Y - 80}
+	tt.FingerDown(from)
+	tt.FingerMove(up)
+	tt.Frame()
+	tt.FingerUp(up)
+	settleRoute(tt)
+	if tt.HasText(locales.BrowserUnavailableTitle()) || tt.HasText(locales.BrowserSourceCard()) {
+		t.Errorf("swiping the collapsed handle up did not leave the browser: %v", tt.Texts())
+	}
+	if !tt.HasText("Feed story about links") || !tt.HasText(locales.StoryReadArticle()) {
+		t.Errorf("leaving the browser from its collapsed handle did not return to the story: %v", tt.Texts())
 	}
 }
 

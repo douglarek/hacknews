@@ -213,12 +213,15 @@ var (
 	// content hides with the end of the motion rather than after the tail
 	// of a spring.
 	browserSourceSheetAnimation = ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.EaseOut}
+	// browserSourceScrollRevealAnimation lets the sheet spring back after
+	// the page scrolls up, rather than snapping like a tap.
+	browserSourceScrollRevealAnimation = ui.Snappy
 )
 
 // browserPageContent builds the browser route: the page fills the window,
 // the controls float over its bottom edge, and the source sheet sits
 // beneath the page.
-func (a *App) browserPageContent(source *linkSource, host func() string, closeBrowser, openSystem, refresh, copyLink func(), content func()) {
+func (a *App) browserPageContent(source *linkSource, scroll *ui.Signal[browserScrollEvent], host func() string, closeBrowser, openSystem, refresh, copyLink func(), content func()) {
 	ui.Column().Style(pageStyle).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
 			content()
@@ -235,7 +238,7 @@ func (a *App) browserPageContent(source *linkSource, host func() string, closeBr
 				})
 		})
 		if source != nil {
-			a.browserSourceSheet(source, closeBrowser)
+			a.browserSourceSheet(source, closeBrowser, scroll)
 		}
 	})
 }
@@ -302,7 +305,7 @@ func browserDomainMenuButton(openSystem, copyLink func()) ui.Element {
 	return btn
 }
 
-func (a *App) browserSourceSheet(source *linkSource, onClose func()) {
+func (a *App) browserSourceSheet(source *linkSource, onClose func(), scroll *ui.Signal[browserScrollEvent]) {
 	c := ui.Current()
 	safe := c.SafeArea()
 	// height follows the finger and eases to the next stop when the handle
@@ -315,7 +318,7 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func()) {
 	var sheet ui.Element
 	var fullHeight float32
 	var dragStartX, dragStartY, dragStartH float32
-	var openBeforeDrag, dragStartExpanded bool
+	var openBeforeDrag bool
 	var dragging, moved bool
 
 	ensureHeight := func() {
@@ -336,7 +339,7 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func()) {
 			contentShown.Set(false)
 		}
 	}
-	openSheet := func(want bool) {
+	openSheet := func(want bool, animation ui.Animation) {
 		ensureHeight()
 		if fullHeight <= browserSourceHandleHeight {
 			return
@@ -344,21 +347,37 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func()) {
 		if want {
 			contentShown.Set(true)
 			open.Set(true)
-			height.Set(fullHeight)
+			height.Animate(fullHeight, animation)
 			return
 		}
 		open.Set(false)
-		height.Set(browserSourceHandleHeight)
+		height.Animate(browserSourceHandleHeight, animation)
 		hideIfCollapsed()
 	}
 	toggle := func() {
-		openSheet(!open.Peek())
+		openSheet(!open.Peek(), browserSourceSheetAnimation)
 	}
 	ui.Watch(height.Settled, func(rest, _ bool) {
 		if rest && !open.Peek() && !dragging {
 			contentShown.Set(false)
 		}
 	})
+	if scroll != nil {
+		ui.Watch(scroll.Get, func(ev, _ browserScrollEvent) {
+			if ev.direction == 0 || dragging {
+				return
+			}
+			if ev.direction == browserScrollDown {
+				if open.Peek() {
+					openSheet(false, browserSourceSheetAnimation)
+				}
+				return
+			}
+			if !open.Peek() {
+				openSheet(true, browserSourceScrollRevealAnimation)
+			}
+		})
+	}
 
 	ui.Column().Style(s.Width(s.Fill)).Children(func() {
 		ui.Column().
@@ -389,7 +408,6 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func()) {
 							}
 							height.Stop()
 							dragStartH = height.Peek()
-							dragStartExpanded = dragStartH >= fullHeight-1
 							if dragStartH > browserSourceHandleHeight {
 								contentShown.Set(true)
 							}
@@ -423,18 +441,18 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func()) {
 								return
 							}
 							rawH := dragStartH - (ev.Window.Y - dragStartY)
-							if dragStartExpanded && rawH-fullHeight >= browserSourceDismissPull && onClose != nil {
+							if onClose != nil && dragStartY-ev.Window.Y >= browserSourceDismissPull {
 								onClose()
 								return
 							}
 							middle := browserSourceHandleHeight + (fullHeight-browserSourceHandleHeight)/2
-							openSheet(rawH >= middle)
+							openSheet(rawH >= middle, browserSourceSheetAnimation)
 						case ui.PointerCancel:
 							if !dragging {
 								return
 							}
 							dragging, moved = false, false
-							openSheet(openBeforeDrag)
+							openSheet(openBeforeDrag, browserSourceSheetAnimation)
 						}
 					},
 					func(k ui.KeyEvent) bool {
