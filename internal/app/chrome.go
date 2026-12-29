@@ -255,18 +255,16 @@ func (a *App) storyPage(r *ui.Route, storyID, commentID int) {
 		return
 	}
 	a.storyBrowserBack(r)
-	if commentID > 0 {
-		r.Title(locales.StoryWindowThread)
-	} else {
-		r.Title(locales.StoryWindowDiscussion)
-	}
-	d := newStoryDetail(a, route.tab, route.story)
 	title := locales.StoryWindowDiscussion
+	if commentID > 0 {
+		title = locales.StoryWindowThread
+	}
+	r.Title(a.titleWithBrowser(title))
+	d := newStoryDetail(a, route.tab, route.story)
 	if commentID > 0 {
 		d.roots = []int{commentID}
 		d.focusRootID = commentID
 		d.focused = true
-		title = locales.StoryWindowThread
 	} else {
 		d.roots = route.story.Kids
 	}
@@ -347,6 +345,18 @@ func (a *App) storyPageWithTopBar(title func() string, actions func(), content f
 func (a *App) storyBrowserBack(r *ui.Route) {
 	r.PreventPop(func() bool { return a.browser.Get() != nil })
 	r.OnPopAttempt(a.browserBack)
+}
+
+// titleWithBrowser names the story page while no browser is open and names
+// the browser's page while it is, so the window title and the page's
+// accessibility name follow what the reader is looking at.
+func (a *App) titleWithBrowser(story func() string) func() string {
+	return func() string {
+		if s := a.browser.Get(); s != nil {
+			return s.title()
+		}
+		return story()
+	}
 }
 
 const detailTopBarHeight float32 = 56

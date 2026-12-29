@@ -41,6 +41,7 @@ func TestBrowserSplitMovesStoryChrome(t *testing.T) {
 	if !ok {
 		t.Fatal("the story content is missing")
 	}
+	storyTitle := a.router.Title()
 
 	if err := tt.Click(locales.StoryReadArticle()); err != nil {
 		t.Fatal(err)
@@ -48,6 +49,9 @@ func TestBrowserSplitMovesStoryChrome(t *testing.T) {
 	waitFor(t, tt, "browser session", func() bool { return a.browser.Get() != nil })
 	a.browserSplit.Jump(0.2)
 	tt.Frame()
+	if got := a.router.Title(); got != "example.com" {
+		t.Errorf("route title while the browser opens = %q, want the page's host", got)
+	}
 
 	backMid, ok := tt.Find(locales.ActionBack())
 	if !ok {
@@ -89,6 +93,9 @@ func TestBrowserSplitMovesStoryChrome(t *testing.T) {
 	}
 	if backAfter.Y < backBefore.Y-0.5 || backAfter.Y > backBefore.Y+0.5 {
 		t.Errorf("the story top bar did not return: %v, want %v", backAfter.Y, backBefore.Y)
+	}
+	if got := a.router.Title(); got != storyTitle {
+		t.Errorf("route title after the browser closed = %q, want %q", got, storyTitle)
 	}
 }
 

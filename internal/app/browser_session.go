@@ -59,14 +59,16 @@ func browserSplitContentOpacity(p float32) float32 {
 // browserSession is one link opened over the story page that held it. It
 // owns the WebView and lives until its closing split has finished.
 type browserSession struct {
-	app     *App
-	source  *linkSource
-	target  browserTarget
-	closing bool
-	closed  bool
-	wv      *mygo.WebView
-	page    *mygo.Page
-	offs    []func()
+	app       *App
+	source    *linkSource
+	target    browserTarget
+	host      *ui.Signal[string]
+	pageTitle *ui.Signal[string]
+	closing   bool
+	closed    bool
+	wv        *mygo.WebView
+	page      *mygo.Page
+	offs      []func()
 }
 
 // browserOverlayFrame puts the browser between the top bar and content of
@@ -150,8 +152,6 @@ func (s *browserSession) view() {
 	page := wv.Page()
 	s.wv, s.page = wv, page
 	loadFailed := ui.NewSignal(false)
-	host := ui.NewSignal(s.target.Host)
-	pageTitle := ui.NewSignal("")
 	currentURL := ui.NewSignal(s.target.URL)
 	sourceScroll := ui.NewSignal(browserScrollEvent{})
 	systemAction := func() {
@@ -228,8 +228,8 @@ func (s *browserSession) view() {
 				return
 			}
 			currentURL.Set(next.URL)
-			host.Set(next.Host)
-			pageTitle.Set("")
+			s.host.Set(next.Host)
+			s.pageTitle.Set("")
 			loadFailed.Set(false)
 		})
 	})
@@ -247,7 +247,7 @@ func (s *browserSession) view() {
 		}
 		c.Post(func() {
 			if !s.closed {
-				pageTitle.Set(titleText)
+				s.pageTitle.Set(titleText)
 			}
 		})
 	})
@@ -266,8 +266,8 @@ func (s *browserSession) view() {
 			}
 			if failed.URL != "" {
 				currentURL.Set(failed.URL)
-				host.Set(failed.Host)
-				pageTitle.Set("")
+				s.host.Set(failed.Host)
+				s.pageTitle.Set("")
 			}
 			loadFailed.Set(true)
 		})
@@ -323,7 +323,7 @@ func (s *browserSession) view() {
 	}
 
 	a.browserOverlayFrame(func() {
-		a.browserPageContent(s.source, sourceScroll, host.Get, a.closeBrowser, systemAction, refreshAction, copyLink, func() {
+		a.browserPageContent(s.source, sourceScroll, s.host.Get, a.closeBrowser, systemAction, refreshAction, copyLink, func() {
 			ui.Show(func() bool { return loadFailed.Get() }, func() {
 				statusMessage(
 					iconCloudOff,
@@ -355,6 +355,16 @@ func (s *browserSession) fallback(c *ui.Context) {
 			)
 		})
 	})
+}
+
+func (s *browserSession) title() string {
+	if t := strings.TrimSpace(s.pageTitle.Get()); t != "" {
+		return t
+	}
+	if h := strings.TrimSpace(s.host.Get()); h != "" {
+		return h
+	}
+	return locales.BrowserWindowTitle()
 }
 
 func (s *browserSession) back() {

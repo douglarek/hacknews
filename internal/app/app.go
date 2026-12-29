@@ -122,9 +122,9 @@ func newApp(api API, session accountSession) *App {
 
 // Setup makes one full-screen window. Its root is a router: "/" is the
 // feed shell with the five feed tabs and the account entry, while story,
-// Focus, account, sign-in and browser pages are pushed over it. A single
-// window has no native top bar; the feed shell and detail pages draw their
-// own.
+// Focus, account and sign-in pages are pushed over it. The in-app browser
+// is an overlay on the story page, not a route. A single window has no
+// native top bar; the feed shell and detail pages draw their own.
 func (a *App) Setup() {
 	a.loadSettings()
 	a.updates.connectInstaller()

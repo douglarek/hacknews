@@ -55,7 +55,13 @@ func (a *App) openInAppBrowser(raw string, source linkSource) {
 	if !ok || a.browser.Get() != nil {
 		return
 	}
-	a.browser.Set(&browserSession{app: a, source: &source, target: target})
+	a.browser.Set(&browserSession{
+		app:       a,
+		source:    &source,
+		target:    target,
+		host:      ui.NewSignal(target.Host),
+		pageTitle: ui.NewSignal(""),
+	})
 	a.browserSplit.Jump(0)
 	a.browserSplit.Animate(1, browserSplitAnimation)
 }

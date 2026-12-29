@@ -219,7 +219,7 @@ func (a *App) linkedStoryPage(r *ui.Route, itemID, commentID int) {
 	l := newLinkedStory(a, ui.Current(), itemID, commentID)
 	a.storyBrowserBack(r)
 	ui.OnCleanup(l.close)
-	r.Title(l.title)
+	r.Title(a.titleWithBrowser(l.title))
 	a.storyPageWithTopBar(l.title, func() {
 		ui.Show(func() bool { return l.status.Get() == linkedReady && l.detail != nil }, func() {
 			refreshCommentsButton(l.detail)
