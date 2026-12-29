@@ -217,9 +217,10 @@ func (l *linkedStory) title() string {
 // why it is not there with a way to try again.
 func (a *App) linkedStoryPage(r *ui.Route, itemID, commentID int) {
 	l := newLinkedStory(a, ui.Current(), itemID, commentID)
+	a.storyBrowserBack(r)
 	ui.OnCleanup(l.close)
 	r.Title(l.title)
-	a.pageWithTopBar(l.title, func() {
+	a.storyPageWithTopBar(l.title, func() {
 		ui.Show(func() bool { return l.status.Get() == linkedReady && l.detail != nil }, func() {
 			refreshCommentsButton(l.detail)
 		})

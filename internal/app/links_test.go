@@ -266,7 +266,7 @@ func TestOutsideLinkOpensInAppBrowserByDefault(t *testing.T) {
 			t.Errorf("browser source card is missing %q: %v", want, tt.Texts())
 		}
 	}
-	if source, ok := a.browserSources[a.browserVisit]; !ok ||
+	if source, ok := browserSource(a); !ok ||
 		source.kind != linkSourceComment || source.author != "alice" || source.body == "" {
 		t.Errorf("comment link source = %+v, found %v", source, ok)
 	}
@@ -323,7 +323,7 @@ func TestStoryReadArticleOpensInAppBrowserByDefault(t *testing.T) {
 			t.Errorf("browser source card is missing %q: %v", want, tt.Texts())
 		}
 	}
-	if source, ok := a.browserSources[a.browserVisit]; !ok ||
+	if source, ok := browserSource(a); !ok ||
 		source.kind != linkSourceStory || source.title != "Feed story about links" {
 		t.Errorf("story link source = %+v, found %v", source, ok)
 	}
@@ -349,6 +349,14 @@ func openBrowserWithSource(t *testing.T) *ui.Tester {
 	})
 	settleRoute(tt)
 	return tt
+}
+
+func browserSource(a *App) (linkSource, bool) {
+	session := a.browser.Get()
+	if session == nil || session.source == nil {
+		return linkSource{}, false
+	}
+	return *session.source, true
 }
 
 func TestBrowserSourceHandleCollapses(t *testing.T) {

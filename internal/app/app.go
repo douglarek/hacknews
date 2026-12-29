@@ -74,12 +74,13 @@ type App struct {
 	linkMode     *ui.Signal[int]
 	loadLinkMode func() (int, bool)
 	saveLinkMode func(int) error
-	// browserVisit gives every in-app browser page its own router entry,
-	// keeping its WebView history separate from another article's.
-	browserVisit int
-	// browserSources keeps what held each link, shown at the bottom of its
-	// browser page.
-	browserSources map[int]linkSource
+	// browser is the open link browser. It lives in an overlay above the
+	// story page, so that page can split around it as it opens and closes.
+	browser *ui.Signal[*browserSession]
+	// browserSplit is how far the browser has opened over the source page:
+	// 0 at rest, 1 with the browser filling the window. shellView makes it,
+	// in the window.
+	browserSplit *ui.Animated
 }
 
 // New builds an App whose feed requests go to api and whose account
@@ -93,17 +94,17 @@ func New(api API, web *hnweb.Client) *App {
 
 func newApp(api API, session accountSession) *App {
 	a := &App{
-		api:            api,
-		tab:            ui.NewSignal(0),
-		pages:          ui.NewScrollState(),
-		router:         ui.NewRouter("/"),
-		rootActive:     ui.NewSignal(true),
-		stories:        make(map[int]storyRoute),
-		account:        newAccountModel(session),
-		updates:        newDefaultUpdater(),
-		translator:     newDefaultTranslator(),
-		linkMode:       ui.NewSignal(linkModeInApp),
-		browserSources: make(map[int]linkSource),
+		api:        api,
+		tab:        ui.NewSignal(0),
+		pages:      ui.NewScrollState(),
+		router:     ui.NewRouter("/"),
+		rootActive: ui.NewSignal(true),
+		stories:    make(map[int]storyRoute),
+		account:    newAccountModel(session),
+		updates:    newDefaultUpdater(),
+		translator: newDefaultTranslator(),
+		linkMode:   ui.NewSignal(linkModeInApp),
+		browser:    ui.NewSignal[*browserSession](nil),
 		share: func(win *mygo.Window, o mygo.ShareOptions) error {
 			return win.Share(o)
 		},

@@ -14,6 +14,7 @@ import (
 // top bar for this window: the feed shell draws its feed tabs here, and
 // detail pages draw their own.
 func (a *App) shellView() {
+	a.browserSplit = ui.NewAnimated(0, browserSplitAnimation)
 	ui.Column().Style(pageStyle).Children(func() {
 		a.router.View(func(r *ui.Route) {
 			switch {
@@ -40,8 +41,6 @@ func (a *App) shellView() {
 			case r.Match("/account"):
 				r.Title(locales.AccountWindowTitle())
 				a.pageWithTopBar(locales.AccountWindowTitle, nil, func() { a.accountPage(r) })
-			case r.Match("/browser/{visit}"):
-				a.browserPage(r)
 			case r.Match("/"):
 				r.Title(func() string {
 					return feedWindowTitle(a.feeds[a.tab.Get()].feed)
@@ -52,6 +51,9 @@ func (a *App) shellView() {
 				r.Title(appTitle)
 				a.feedShell()
 			}
+		})
+		ui.Show(func() bool { return a.browser.Get() != nil }, func() {
+			a.browser.Peek().view()
 		})
 	})
 }
@@ -252,6 +254,7 @@ func (a *App) storyPage(r *ui.Route, storyID, commentID int) {
 		a.linkedStoryPage(r, storyID, commentID)
 		return
 	}
+	a.storyBrowserBack(r)
 	if commentID > 0 {
 		r.Title(locales.StoryWindowThread)
 	} else {
@@ -267,7 +270,7 @@ func (a *App) storyPage(r *ui.Route, storyID, commentID int) {
 	} else {
 		d.roots = route.story.Kids
 	}
-	a.pageWithTopBar(title, func() { refreshCommentsButton(d) }, func() { a.storyView(d) })
+	a.storyPageWithTopBar(title, func() { refreshCommentsButton(d) }, func() { a.storyView(d) })
 }
 
 func (a *App) missingStoryPage() {
@@ -302,16 +305,63 @@ func (a *App) pageWithTopBar(title func() string, actions func(), content func()
 	})
 }
 
-func (a *App) detailTopBar(title func() string, actions func()) {
-	ui.Row().Style(
+// storyPageWithTopBar is pageWithTopBar for a story. The browser opens over
+// a story, so its top bar and content are the two halves that split apart
+// to let the browser out and come together when it leaves. While the
+// browser fills the window this page is hidden from paint and assistive
+// technology, so only the browser is read.
+func (a *App) storyPageWithTopBar(title func() string, actions func(), content func()) {
+	split := a.browserSplit
+	if split == nil {
+		a.pageWithTopBar(title, actions, content)
+		return
+	}
+	c := ui.Current()
+	ui.Column().
+		Style(pageStyle).
+		Hidden(func() bool { return split.Get() >= 0.999 }).
+		Children(func() {
+			bar := a.detailTopBar(title, actions)
+			bar.Style(ui.LivePose(func() s.Transform {
+				p := min(max(split.Get(), 0), 1)
+				return s.Transform{Y: -detailTopBarHeight * p}
+			}))
+			ui.Column().
+				Style(s.Width(s.Fill), s.Grow(1)).
+				Style(
+					ui.LivePose(func() s.Transform {
+						p := min(max(split.Get(), 0), 1)
+						return s.Transform{Y: max(0, c.Size().Get().Height-detailTopBarHeight) * p}
+					}),
+					ui.LiveOpacity(func() float32 {
+						return browserSplitContentOpacity(min(max(split.Get(), 0), 1))
+					}),
+				).
+				Children(content)
+		})
+}
+
+// storyBrowserBack keeps the story route current while a browser is open.
+// Android's back key and the router's back gestures then go back through
+// the browser's own history, or close the browser.
+func (a *App) storyBrowserBack(r *ui.Route) {
+	r.PreventPop(func() bool { return a.browser.Get() != nil })
+	r.OnPopAttempt(a.browserBack)
+}
+
+const detailTopBarHeight float32 = 56
+
+func (a *App) detailTopBar(title func() string, actions func()) ui.Element {
+	bar := ui.Row().Style(
 		s.Width(s.Fill),
-		s.Height(56),
+		s.Height(detailTopBarHeight),
 		s.Align(s.Center),
 		s.Gap(2),
 		s.Padding(0, 12, 0, 6),
 		s.Background(s.Palette.Background),
 		s.NoShrink(true),
-	).Children(func() {
+	)
+	bar.Children(func() {
 		back := iconAction(iconChevronLeft, locales.ActionBack(), func() { a.router.Back() })
 		back.Disabled(func() bool { return !a.router.CanGoBack() })
 		ui.Text(title).Style(
@@ -324,4 +374,5 @@ func (a *App) detailTopBar(title func() string, actions func()) {
 			actions()
 		}
 	})
+	return bar
 }
