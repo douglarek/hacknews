@@ -80,12 +80,66 @@ var (
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
 		s.Cursor(s.CursorPointer),
 	)
-	// softChoiceStyle is a soft button used as one of a pair of choices:
-	// the chosen one wears the HN wash and orange text, as the selected
-	// feed tab does, instead of a segmented control's raised thumb.
-	softChoiceStyle = s.Of(
-		softButtonStyle,
+	// settingsTrackStyle is the full-width quiet track holding a settings
+	// choice, as a segmented control.
+	settingsTrackStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Align(s.Stretch),
+		s.Width(s.Fill),
+		s.Padding(3),
+		s.Gap(2),
+		s.Radius(14),
+		s.Background(s.Palette.Surface),
+	)
+	// settingsOptionStyle is one option in that track. The chosen one wears
+	// the HN wash with orange text and check, the same family as the
+	// selected feed tab, rather than the system's accent.
+	settingsOptionStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(5),
+		s.Grow(1),
+		s.MinHeight(42),
+		s.Padding(0, 12),
+		s.Radius(11),
+		s.Background(s.Transparent),
+		s.TextColor(s.Palette.Text),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
 		s.Checked(s.Background(brandWash), s.TextColor(brand)),
+	)
+	// outlineButtonStyle is the quiet pill action on a card: a thin HN
+	// line and orange label around the card's surface, as the sign-out
+	// button on the account card.
+	outlineButtonStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(6),
+		s.Padding(0, 16),
+		s.MinHeight(36),
+		s.Radius(18),
+		s.Background(s.Transparent),
+		s.BorderWidth(1),
+		s.BorderColor(brand.Alpha(0.4)),
+		s.TextColor(brand),
+		s.Hover(s.Background(brandWash)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+		s.NoShrink(true),
+	)
+	// accountCardStyle is the quiet rounded card holding the account state
+	// at the top of the account page.
+	accountCardStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Width(s.Fill),
+		s.Align(s.Center),
+		s.Gap(12),
+		s.Padding(14, 14),
+		s.Radius(16),
+		s.Background(s.Palette.Surface),
 	)
 	// backToTopStyle floats over a long discussion or feed, so it keeps its
 	// own surface and hairline instead of sitting directly on the content.
@@ -207,6 +261,16 @@ func softAction(label string, icon *ui.SVG, onClick func()) ui.Element {
 		if icon != nil {
 			ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true))
 		}
+		ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.NoWrap(true))
+	})
+	return btn
+}
+
+// outlineAction is a pill action on a card, as the sign-out button of the
+// account card.
+func outlineAction(label string, onClick func()) ui.Element {
+	btn := ui.ButtonBase().Label(label).OnClick(onClick).Style(outlineButtonStyle)
+	btn.Children(func() {
 		ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.NoWrap(true))
 	})
 	return btn

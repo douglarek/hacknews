@@ -78,34 +78,32 @@ func accountAvatar(icon *ui.SVG, failed bool) ui.Element {
 }
 
 func accountCheckingView() {
-	ui.Column().Style(s.Width(s.Fill), s.Align(s.Start)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
-			accountAvatar(iconUser, false)
-			ui.Text(locales.AccountChecking()).Style(
-				s.Grow(1),
-				s.MinWidth(0),
-				s.FontSize(14),
-				s.TextColor(s.Palette.TextMuted),
-				s.LineHeight(1.4),
-			)
-		})
+	ui.Row().Style(accountCardStyle).Children(func() {
+		accountAvatar(iconUser, false)
+		ui.Text(locales.AccountChecking()).Style(
+			s.Grow(1),
+			s.MinWidth(0),
+			s.FontSize(14),
+			s.TextColor(s.Palette.TextMuted),
+			s.LineHeight(1.4),
+		)
 	})
 }
 
 func (a *App) accountSignedOutView() {
 	ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(14)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(12)).Children(func() {
+		ui.Row().Style(accountCardStyle).Children(func() {
 			accountAvatar(iconUser, false)
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 				ui.Text(locales.AccountSignInLead()).Style(
-					s.FontSize(20),
+					s.FontSize(18),
 					s.FontWeight(s.Semibold),
 					s.LineHeight(1.25),
 				)
 				ui.Text(locales.AccountSignInBody()).Style(
-					s.FontSize(13.5),
+					s.FontSize(13),
 					s.TextColor(s.Palette.TextMuted),
-					s.LineHeight(1.4),
+					s.LineHeight(1.35),
 				)
 			})
 		})
@@ -116,8 +114,8 @@ func (a *App) accountSignedOutView() {
 }
 
 func (a *App) accountSignedInView(state accountState) {
-	ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(14)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(10)).Children(func() {
+		ui.Row().Style(accountCardStyle).Children(func() {
 			accountAvatar(iconUser, false)
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 				ui.Text(locales.AccountSignedInAs()).Style(
@@ -125,12 +123,13 @@ func (a *App) accountSignedInView(state accountState) {
 					s.TextColor(s.Palette.TextMuted),
 				)
 				ui.Text(state.username).Style(
-					s.FontSize(20),
+					s.FontSize(18),
 					s.FontWeight(s.Semibold),
 					s.LineHeight(1.22),
 					s.MaxLines(1),
 				)
 			})
+			outlineAction(locales.AccountSignOut(), a.account.SignOut)
 		})
 		if state.kind == accountSignOutFailed {
 			ui.Text(locales.AccountSignOutFailed()).Style(
@@ -139,13 +138,12 @@ func (a *App) accountSignedInView(state accountState) {
 				s.LineHeight(1.35),
 			)
 		}
-		softAction(locales.AccountSignOut(), nil, a.account.SignOut)
 	})
 }
 
 func (a *App) accountCheckFailedView() {
 	ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(14)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(12)).Children(func() {
+		ui.Row().Style(accountCardStyle).Children(func() {
 			accountAvatar(iconCloudOff, true)
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 				ui.Text(locales.AccountCheckFailedTitle()).Style(
@@ -184,11 +182,29 @@ func (a *App) accountLinkSetting(c *ui.Context) {
 			s.FontWeight(s.Semibold),
 		)
 		choice := ui.SegmentedBase(a.linkMode)
-		choice.Group.Label(locales.SettingsOpenLinks()).Style(s.Gap(8)).Children(func() {
-			for _, label := range []string{locales.SettingsLinksInApp(), locales.SettingsLinksSystem()} {
-				label := label
-				choice.Segment().Label(label).Style(softChoiceStyle).Children(func() {
-					ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.NoWrap(true))
+		choice.Group.Label(locales.SettingsOpenLinks()).Style(settingsTrackStyle).Children(func() {
+			for _, option := range []struct {
+				label string
+				mode  int
+			}{
+				{locales.SettingsLinksInApp(), linkModeInApp},
+				{locales.SettingsLinksSystem(), linkModeSystem},
+			} {
+				option := option
+				choice.Segment().Label(option.label).Style(settingsOptionStyle).Children(func() {
+					ui.Show(func() bool { return a.linkMode.Get() == option.mode }, func() {
+						ui.Icon(iconCheck).Style(s.Width(16), s.Height(16), s.TextColor(brand), s.NoShrink(true))
+					})
+					ui.Text(option.label).Style(
+						s.FontSize(14),
+						s.NoWrap(true),
+						s.Dynamic(func() s.Attr {
+							if a.linkMode.Get() == option.mode {
+								return s.FontWeight(s.Semibold)
+							}
+							return s.FontWeight(s.Medium)
+						}),
+					)
 				})
 			}
 		})
