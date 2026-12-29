@@ -148,6 +148,7 @@ emit(node):
 - 账号页顶部是一张 Surface 圆角卡片：左侧头像和账号信息，右侧是 HN 橙色描边胶囊按钮（已登录时为“退出登录”，未登录时的登录提示和主按钮也放进同样的卡片语言里）。
 - 软件更新区显示当前 versionName 和“金丝雀版”标签。点“检查更新”读取 GitHub 上滚动发布的 `releases/tags/latest`，用 APK 资产名里的滚动版本（`0.1.0.<UTC 时间戳>git.<sha>`）与当前版本比较；没有稳定版通道，只跟最新的金丝雀发布。发现新版本时下载 APK 到应用缓存，按 release 的 SHA-256（没有时回退 SHA256SUMS）校验，失败的文件会被删除；校验成功后按钮变为“安装更新”。
 - 安装由 `modules/installer` 的 Kotlin 原生模块完成：先检查“安装未知应用”权限，未授权就打开本应用的系统设置页并提示返回后再点安装；已授权时通过 MyGo 的 FileProvider 把缓存里的 APK 交给系统安装器。Manifest 声明 `REQUEST_INSTALL_PACKAGES`，应用标识为 `com.github.douglarek.hacknews`（从旧的 `com.douglarek.hacknews` 改来，旧安装需卸载重装一次）。
+- 每次下载新版本前先清空更新缓存目录（旧 APK、未安装的包、`.part` 都删掉）再开始下载；新版本进程启动时清理缓存里已经被当前运行版本装上或已经过期的 APK，只留下比当前版本新的待安装包，所以安装成功后第一次打开新版本就会删掉下载的 APK。
 - 故事主按钮、故事与评论菜单里的“Open on Hacker News”、评论和自述正文里的外链都走同一个分发函数。`In app` 模式下 HTTPS 链接推入 `/browser/{visit}?url=…`；HTTP 链接、以及应用设置里的 `System browser` 都交给系统浏览器。Android 发布包不允许明文 HTTP，因此浏览器页只加载 HTTPS，避免链接在应用内直接失败。
 - 应用内浏览器是一页不可信 WebView，不注入应用绑定，并允许双指缩放，方便阅读桌面布局的页面。它拒绝非 HTTPS 导航、`javascript:` 等非网页协议和脚本自己打开的窗口；用户点击的 HTTP 链接改交系统浏览器，用户点击的 `target="_blank"` HTTPS 链接在同一个 WebView 内打开。
 - 浏览器顶栏左侧是返回，中间第一行是页面标题（未知时显示域名），第二行是当前域名，右上角图标可以临时改用系统浏览器。返回先退 WebView 历史，历史为空才退出浏览器页；Android 系统返回与顶栏返回保持同样行为。加载失败显示带重试的原生错误页。

@@ -118,8 +118,8 @@ func (c *Client) Latest(ctx context.Context) (Release, error) {
 	if !ok {
 		return Release{}, errors.New("canary: latest release has no APK asset")
 	}
-	version := strings.TrimSuffix(strings.TrimPrefix(apk.Name, assetPrefix), assetSuffix)
-	if version == "" {
+	version, ok := VersionFromAPKName(apk.Name)
+	if !ok {
 		return Release{}, errors.New("canary: APK asset has no version")
 	}
 	digest, err := parseDigest(apk.Digest)
@@ -154,6 +154,19 @@ func findAPK(assets []assetJSON) (assetJSON, bool) {
 		}
 	}
 	return assetJSON{}, false
+}
+
+// VersionFromAPKName returns the rolling version in an APK asset name such
+// as hacknews-0.1.0.20261229010326git.b100590.apk.
+func VersionFromAPKName(name string) (string, bool) {
+	if !strings.HasPrefix(name, assetPrefix) || !strings.HasSuffix(name, assetSuffix) {
+		return "", false
+	}
+	version := strings.TrimSuffix(strings.TrimPrefix(name, assetPrefix), assetSuffix)
+	if version == "" {
+		return "", false
+	}
+	return version, true
 }
 
 func parseDigest(raw string) (string, error) {

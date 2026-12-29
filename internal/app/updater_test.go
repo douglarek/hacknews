@@ -202,6 +202,15 @@ func TestAccountDownloadsAndInstallsUpdate(t *testing.T) {
 			tt.HasText(locales.SettingsUpdateDownload())
 	})
 
+	// A previous download that was never installed must go before the new
+	// release is fetched, along with any partial file.
+	stale := filepath.Join(u.updateDir, "hacknews-0.1.0.20261228000000git.0000000.apk")
+	partial := filepath.Join(u.updateDir, release.APKName+".part")
+	for _, path := range []string{stale, partial} {
+		if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := tt.Click(locales.SettingsUpdateDownload()); err != nil {
 		t.Fatal(err)
 	}
@@ -215,6 +224,11 @@ func TestAccountDownloadsAndInstallsUpdate(t *testing.T) {
 	}
 	if string(got) != "the canary apk" {
 		t.Errorf("downloaded APK = %q", got)
+	}
+	for _, path := range []string{stale, partial} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("old update file %s still exists: %v", filepath.Base(path), err)
+		}
 	}
 
 	if err := tt.Click(locales.SettingsUpdateInstall()); err != nil {
@@ -239,6 +253,41 @@ func TestAccountDownloadsAndInstallsUpdate(t *testing.T) {
 	}
 	if latest, download := client.calls(); latest != 1 || download != 1 {
 		t.Errorf("update calls = latest %d download %d, want 1/1", latest, download)
+	}
+}
+
+func TestUpdaterCleansInstalledAndStaleAPKsOnStart(t *testing.T) {
+	u := newUpdater(nil, nil, currentTestVersion)
+	u.updateDir = t.TempDir()
+	newer := "0.1.0.20261229020000git.fffffff"
+	keep := "hacknews-" + newer + ".apk"
+	for _, name := range []string{
+		// Already installed: this is the build that is running now.
+		"hacknews-" + currentTestVersion + ".apk",
+		// An even older canary the reader never installed.
+		"hacknews-0.1.0.20261228000000git.0000000.apk",
+		// Partial download from an interrupted run.
+		"hacknews-" + newer + ".apk.part",
+		// A file from an older version of the updater.
+		"old.apk",
+		// This one is still newer than the running build: keep it.
+		keep,
+	} {
+		if err := os.WriteFile(filepath.Join(u.updateDir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u.cleanupCache()
+	entries, err := os.ReadDir(u.updateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != keep {
+		names := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		t.Errorf("files left after startup cleanup = %v, want only %s", names, keep)
 	}
 }
 

@@ -164,6 +164,7 @@ func (u *updater) download(c *ui.Context) {
 	rel := u.release
 	dest := filepath.Join(dir, rel.APKName)
 	u.downloading = true
+	u.apkPath = ""
 	u.failure.Set(updateNoFailure)
 	u.progress.Set(0)
 	u.phase.Set(updateDownloading)
@@ -173,14 +174,12 @@ func (u *updater) download(c *ui.Context) {
 			c.Post(func() { u.finishDownload(err, dest) })
 			return
 		}
-		// Drop APKs and partial downloads from older versions.
-		if entries, err := os.ReadDir(dir); err == nil {
-			for _, entry := range entries {
-				if entry.IsDir() || entry.Name() == rel.APKName {
-					continue
-				}
-				_ = os.Remove(filepath.Join(dir, entry.Name()))
-			}
+		// A new download starts from an empty update directory: an APK left
+		// from an earlier attempt (not installed, refused, or failed) and
+		// any partial file go before the current release is fetched.
+		if err := clearUpdatesDir(dir); err != nil {
+			c.Post(func() { u.finishDownload(err, dest) })
+			return
 		}
 		lastPercent := -1
 		progress := func(done, total int64) {
@@ -221,6 +220,54 @@ func (u *updater) finishDownload(err error, dest string) {
 	u.progress.Set(1)
 	u.failure.Set(updateNoFailure)
 	u.phase.Set(updateReady)
+}
+
+// clearUpdatesDir removes the files of the updater's private directory.
+func clearUpdatesDir(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+// cleanupCache drops downloaded APKs that this running build has already
+// installed or has outgrown, along with partial files, when the app starts.
+// A canary APK newer than the running build stays for the next install.
+func (u *updater) cleanupCache() {
+	if u == nil {
+		return
+	}
+	dir, err := u.updatesDir()
+	if err != nil {
+		return
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		version, ok := canary.VersionFromAPKName(name)
+		if ok && canary.Newer(u.currentVersion, version) {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, name))
+	}
 }
 
 // install opens the system menu that allows this app to install unknown

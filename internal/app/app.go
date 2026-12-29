@@ -118,6 +118,7 @@ func newApp(api API, session accountSession) *App {
 func (a *App) Setup() {
 	a.loadSettings()
 	a.updates.connectInstaller()
+	a.updates.cleanupCache()
 	a.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:    appTitle,
 		Width:    420,

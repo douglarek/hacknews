@@ -208,3 +208,20 @@ func TestVersionStamp(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionFromAPKName(t *testing.T) {
+	version, ok := VersionFromAPKName("hacknews-" + testVersion + ".apk")
+	if !ok || version != testVersion {
+		t.Errorf("VersionFromAPKName = %q, %v; want %q, true", version, ok, testVersion)
+	}
+	for _, name := range []string{
+		"",
+		"hacknews-.apk",
+		"hacknews-" + testVersion + ".aab",
+		"something-else.apk",
+	} {
+		if _, ok := VersionFromAPKName(name); ok {
+			t.Errorf("VersionFromAPKName(%q) = true, want false", name)
+		}
+	}
+}
