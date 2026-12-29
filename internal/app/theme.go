@@ -130,6 +130,23 @@ var (
 		s.Cursor(s.CursorPointer),
 		s.NoShrink(true),
 	)
+	// filledActionStyle is the HN-orange filled pill action of a settings
+	// row, as the update section's download or install button.
+	filledActionStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(6),
+		s.Padding(0, 16),
+		s.MinHeight(36),
+		s.Radius(18),
+		s.Background(brandSolid),
+		s.TextColor(onBrand),
+		s.Hover(s.Background(brandHover)),
+		s.Pressed(s.Background(brandPress)),
+		s.Cursor(s.CursorPointer),
+		s.NoShrink(true),
+	)
 	// accountCardStyle is the quiet rounded card holding the account state
 	// at the top of the account page.
 	accountCardStyle = s.Of(

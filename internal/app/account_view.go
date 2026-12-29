@@ -51,6 +51,10 @@ func (a *App) accountPage(r *ui.Route) {
 					})
 					separator()
 					a.accountLinkSetting(c)
+					if a.updates != nil && a.updates.available() {
+						separator()
+						a.accountUpdateSection(c)
+					}
 				})
 		})
 }
