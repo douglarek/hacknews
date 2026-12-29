@@ -986,6 +986,18 @@ func (msgs Messages) BrowserSourceCard() string {
 	return Catalog.Format(msgs.locale, "browserSourceCard", nil)
 }
 
+// BrowserMoreActions says "More browser actions"
+// in the language the app shows.
+func BrowserMoreActions() string {
+	return Catalog.Say("browserMoreActions", nil)
+}
+
+// BrowserMoreActions says "More browser actions"
+// in the language of msgs.
+func (msgs Messages) BrowserMoreActions() string {
+	return Catalog.Format(msgs.locale, "browserMoreActions", nil)
+}
+
 // TranslationStoryAction says "Translate story"
 // in the language the app shows.
 func TranslationStoryAction() string {

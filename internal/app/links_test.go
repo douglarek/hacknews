@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -253,6 +254,7 @@ func TestOutsideLinkOpensInAppBrowserByDefault(t *testing.T) {
 	waitFor(t, tt, "in-app browser route", func() bool {
 		return tt.HasText(locales.BrowserUnavailableTitle())
 	})
+	settleRoute(tt)
 	if got := tt.OpenedURLs(); len(got) != 0 {
 		t.Errorf("outside link left the app: opened %v", got)
 	}
@@ -312,6 +314,7 @@ func TestStoryReadArticleOpensInAppBrowserByDefault(t *testing.T) {
 	waitFor(t, tt, "in-app browser from the story action", func() bool {
 		return tt.HasText(locales.BrowserUnavailableTitle())
 	})
+	settleRoute(tt)
 	if got := tt.OpenedURLs(); len(got) != 0 {
 		t.Errorf("Read article left the app: opened %v", got)
 	}
@@ -344,6 +347,7 @@ func openBrowserWithSource(t *testing.T) *ui.Tester {
 	waitFor(t, tt, "in-app browser with a source card", func() bool {
 		return tt.HasText(locales.BrowserUnavailableTitle()) && tt.HasText(locales.BrowserSourceCard())
 	})
+	settleRoute(tt)
 	return tt
 }
 
@@ -449,6 +453,128 @@ func TestBrowserSourceHandleDrag(t *testing.T) {
 	settleRoute(tt)
 	if !tt.HasText(locales.BrowserBackToDiscussion()) || !tt.HasText("Feed story about links") {
 		t.Errorf("dragging the source handle up did not restore the source: %v", tt.Texts())
+	}
+}
+
+func TestBrowserSourceHandleAnimates(t *testing.T) {
+	tt := openBrowserWithSource(t)
+	start, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the source handle is not findable")
+	}
+	if err := tt.Click(locales.BrowserSourceCard()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(60 * time.Millisecond)
+	middle, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the source handle is not findable mid-animation")
+	}
+	settleRoute(tt)
+	end, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the collapsed source handle is not findable")
+	}
+	if middle.Y <= start.Y+1 {
+		t.Errorf("the source sheet did not move during its collapse: %v -> %v", start, middle)
+	}
+	if middle.Y >= end.Y-1 {
+		t.Errorf("the source sheet jumped straight to its collapsed position: %v -> %v -> %v", start, middle, end)
+	}
+}
+
+func TestBrowserSourceHandleSwipesUpToExit(t *testing.T) {
+	tt := openBrowserWithSource(t)
+	start, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the source handle is not findable")
+	}
+
+	// A short upward pull below the dismissal threshold leaves the browser
+	// where it is.
+	from := start.Center()
+	short := ui.Point{X: from.X, Y: from.Y - 20}
+	tt.FingerDown(from)
+	tt.FingerMove(short)
+	tt.Frame()
+	tt.FingerUp(short)
+	settleRoute(tt)
+	if !tt.HasText(locales.BrowserUnavailableTitle()) || !tt.HasText(locales.BrowserSourceCard()) {
+		t.Errorf("a short upward pull closed the browser: %v", tt.Texts())
+	}
+
+	handle, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the source handle is not findable")
+	}
+	from = handle.Center()
+	up := ui.Point{X: from.X, Y: from.Y - 80}
+	tt.FingerDown(from)
+	tt.FingerMove(up)
+	tt.Frame()
+	tt.FingerUp(up)
+	settleRoute(tt)
+	if tt.HasText(locales.BrowserUnavailableTitle()) || tt.HasText(locales.BrowserSourceCard()) {
+		t.Errorf("swiping the fully open handle up did not leave the browser: %v", tt.Texts())
+	}
+	if !tt.HasText("Feed story about links") || !tt.HasText(locales.StoryReadArticle()) {
+		t.Errorf("leaving the browser by its handle did not return to the story: %v", tt.Texts())
+	}
+	if got := tt.OpenedURLs(); len(got) != 0 {
+		t.Errorf("leaving the browser by its handle opened the system browser: %v", got)
+	}
+}
+
+func TestBrowserDomainMenuOffersSystemAndCopy(t *testing.T) {
+	tt := openBrowserWithSource(t)
+	const pageURL = "https://example.com/feed-story"
+	if tt.HasText(locales.BrowserOpenInSystem()) {
+		t.Errorf("the system browser action is outside the domain menu: %v", tt.Texts())
+	}
+
+	if err := tt.Click(locales.BrowserMoreActions()); err != nil {
+		t.Fatal(err)
+	}
+	menu := tt.Menu()
+	for _, want := range []string{locales.BrowserOpenInSystem(), locales.ActionCopyLink()} {
+		if !slices.Contains(menu, want) {
+			t.Errorf("the domain menu is missing %q: %v", want, menu)
+		}
+	}
+	if err := tt.ChooseMenuItem(locales.ActionCopyLink()); err != nil {
+		t.Fatal(err)
+	}
+	if got := tt.Clipboard(); got != pageURL {
+		t.Errorf("Copy link put %q on the clipboard, want %q", got, pageURL)
+	}
+	if menu := tt.Menu(); menu != nil {
+		t.Errorf("the domain menu stayed open after copying: %v", menu)
+	}
+
+	if err := tt.Click(locales.BrowserMoreActions()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(locales.BrowserOpenInSystem()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.OpenedURLs(); len(got) == 0 || got[len(got)-1] != pageURL {
+		t.Errorf("Open in system browser opened %v, want %q", got, pageURL)
+	}
+}
+
+func TestBrowserPageCloseTransition(t *testing.T) {
+	tt := openBrowserWithSource(t)
+	if err := tt.Click(locales.ActionClose()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(50 * time.Millisecond)
+	if !tt.HasText(locales.BrowserUnavailableTitle()) || !tt.HasText(locales.StoryReadArticle()) {
+		t.Errorf("the browser page disappeared before its exit transition: %v", tt.Texts())
+	}
+	settleRoute(tt)
+	if tt.HasText(locales.BrowserUnavailableTitle()) || !tt.HasText(locales.StoryReadArticle()) {
+		t.Errorf("the browser page did not leave after its exit transition: %v", tt.Texts())
 	}
 }
 

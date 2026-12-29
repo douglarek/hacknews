@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/douglarek/hacknews/internal/hn"
@@ -30,6 +31,12 @@ const (
 	// browserSourceDragSlop is how far a press may wander before it stops
 	// being a tap of the handle and becomes a drag of the sheet.
 	browserSourceDragSlop float32 = 4
+	// browserSourceDismissPull is how far the fully open handle must be
+	// pulled up before letting go dismisses the browser.
+	browserSourceDismissPull float32 = 48
+	// browserControlSize is the side of the round toolbar controls and of
+	// the icon button inside the domain pill, in DIPs.
+	browserControlSize float32 = 40
 )
 
 // linkSource is the story or comment that held the link being read. It is
@@ -137,8 +144,8 @@ func (s linkSource) meta() string {
 
 var (
 	browserControlStyle = s.Of(
-		s.Width(40),
-		s.Height(40),
+		s.Width(browserControlSize),
+		s.Height(browserControlSize),
 		s.Padding(0),
 		s.Align(s.Center),
 		s.Justify(s.Center),
@@ -154,9 +161,8 @@ var (
 		s.NoShrink(true),
 	)
 	browserDomainStyle = s.Of(
-		s.Grow(1),
-		s.Height(40),
-		s.Padding(0, 16),
+		s.Height(browserControlSize),
+		s.Padding(0, 2, 0, 8),
 		s.Radius(20),
 		s.Background(s.Palette.Surface),
 		s.BorderWidth(1),
@@ -188,9 +194,9 @@ var (
 		s.Radius(2),
 		s.Background(s.Palette.BorderStrong),
 	)
-	browserSourceActionStyle = s.Of(
-		s.Width(40),
-		s.Height(40),
+	browserIconActionStyle = s.Of(
+		s.Width(browserControlSize),
+		s.Height(browserControlSize),
 		s.Padding(0),
 		s.Align(s.Center),
 		s.Justify(s.Center),
@@ -202,40 +208,69 @@ var (
 		s.Cursor(s.CursorPointer),
 		s.NoShrink(true),
 	)
+	// browserSourceSheetAnimation settles the sheet at the next stop after
+	// a drag. A curve over a fixed time ends when it says, so the source
+	// content hides with the end of the motion rather than after the tail
+	// of a spring.
+	browserSourceSheetAnimation = ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.EaseOut}
 )
 
-func (a *App) browserBottomPanel(source *linkSource, host func() string, closeBrowser, openSystem, refresh func()) {
-	ui.Column().
-		Style(s.Width(s.Fill), s.NoShrink(true)).
-		Children(func() {
-			a.browserToolbar(host, closeBrowser, openSystem, refresh)
-			if source != nil {
-				a.browserSourceSheet(source, closeBrowser)
-			}
+// browserPageContent builds the browser route: the page fills the window,
+// the controls float over its bottom edge, and the source sheet sits
+// beneath the page.
+func (a *App) browserPageContent(source *linkSource, host func() string, closeBrowser, openSystem, refresh, copyLink func(), content func()) {
+	ui.Column().Style(pageStyle).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+			content()
+			ui.Column().
+				Style(
+					s.Position(s.Absolute),
+					s.Left(0),
+					s.Right(0),
+					s.Bottom(0),
+				).
+				PassThrough(true).
+				Children(func() {
+					a.browserToolbar(host, closeBrowser, openSystem, refresh, copyLink)
+				})
 		})
+		if source != nil {
+			a.browserSourceSheet(source, closeBrowser)
+		}
+	})
 }
 
-func (a *App) browserToolbar(host func() string, closeBrowser, openSystem, refresh func()) {
+func (a *App) browserToolbar(host func() string, closeBrowser, openSystem, refresh, copyLink func()) {
+	hasMenu := openSystem != nil || copyLink != nil
 	ui.Row().
 		Style(
 			s.Width(s.Fill),
 			s.Align(s.Center),
 			s.Gap(8),
-			s.Padding(8, 12, 8, 12),
+			s.Padding(4, 12, 4, 12),
 		).
+		PassThrough(true).
 		Children(func() {
 			browserControlButton(iconClose, locales.ActionClose(), closeBrowser)
-			ui.Box().Style(browserDomainStyle).Children(func() {
-				ui.Text(host).Style(
-					s.FontSize(13),
-					s.FontWeight(s.Medium),
-					s.MaxLines(1),
-					s.TextAlign(s.Center),
-				)
-			})
-			if openSystem != nil {
-				browserControlButton(iconExternal, locales.BrowserOpenInSystem(), openSystem)
-			}
+			ui.Row().
+				Style(s.Grow(1), s.Justify(s.Center), s.MinWidth(0)).
+				PassThrough(true).
+				Children(func() {
+					ui.Row().Style(browserDomainStyle).Children(func() {
+						ui.Text(host).Style(
+							s.MinWidth(0),
+							s.FontSize(13),
+							s.FontWeight(s.Medium),
+							s.TextColor(s.Palette.TextMuted),
+							s.SingleLine(true),
+							s.TextAlign(s.Center),
+							s.Ellipsis("…"),
+						)
+						if hasMenu {
+							browserDomainMenuButton(openSystem, copyLink)
+						}
+					})
+				})
 			if refresh != nil {
 				browserControlButton(iconRefresh, locales.ActionReload(), refresh)
 			}
@@ -250,43 +285,88 @@ func browserControlButton(icon *ui.SVG, label string, onClick func()) ui.Element
 	return btn
 }
 
-func (a *App) browserSourceSheet(source *linkSource, onDiscussion func()) {
+func browserDomainMenuButton(openSystem, copyLink func()) ui.Element {
+	label := locales.BrowserMoreActions()
+	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(browserIconActionStyle, s.Width(32))
+	btn.Children(func() {
+		ui.Icon(iconDotsVertical).Style(s.Width(20), s.Height(20), s.NoShrink(true))
+	})
+	btn.Menu(func(m *ui.Menu) {
+		if openSystem != nil {
+			m.Item(locales.BrowserOpenInSystem()).OnClick(openSystem)
+		}
+		if copyLink != nil {
+			m.Item(locales.ActionCopyLink()).OnClick(copyLink)
+		}
+	})
+	return btn
+}
+
+func (a *App) browserSourceSheet(source *linkSource, onClose func()) {
 	c := ui.Current()
 	safe := c.SafeArea()
-	// height is the sheet's height while it follows the finger or sits at
-	// its short handle. Zero means the open sheet sizes to its source.
-	height := ui.NewSignal(float32(0))
+	// height follows the finger and eases to the next stop when the handle
+	// is let go. The sheet starts with its natural height and switches to
+	// this value on the first press, once that height is measured.
+	height := ui.NewAnimated(0, browserSourceSheetAnimation)
+	fixed := ui.NewSignal(false)
 	contentShown := ui.NewSignal(true)
 	open := ui.NewSignal(true)
 	var sheet ui.Element
 	var fullHeight float32
 	var dragStartX, dragStartY, dragStartH float32
+	var openBeforeDrag, dragStartExpanded bool
 	var dragging, moved bool
 
-	setOpen := func(want bool) {
-		if want {
-			height.Set(0)
-			contentShown.Set(true)
-		} else {
-			if h := sheet.Bounds().H; h > browserSourceHandleHeight {
-				fullHeight = h
-			}
-			height.Set(browserSourceHandleHeight)
+	ensureHeight := func() {
+		if fixed.Peek() {
+			return
+		}
+		if h := sheet.Bounds().H; h > browserSourceHandleHeight {
+			fullHeight = h
+		}
+		if fullHeight <= browserSourceHandleHeight {
+			return
+		}
+		height.Jump(fullHeight)
+		fixed.Set(true)
+	}
+	hideIfCollapsed := func() {
+		if !open.Peek() && height.Settled() && !dragging {
 			contentShown.Set(false)
 		}
-		open.Set(want)
+	}
+	openSheet := func(want bool) {
+		ensureHeight()
+		if fullHeight <= browserSourceHandleHeight {
+			return
+		}
+		if want {
+			contentShown.Set(true)
+			open.Set(true)
+			height.Set(fullHeight)
+			return
+		}
+		open.Set(false)
+		height.Set(browserSourceHandleHeight)
+		hideIfCollapsed()
 	}
 	toggle := func() {
-		setOpen(!open.Peek())
+		openSheet(!open.Peek())
 	}
+	ui.Watch(height.Settled, func(rest, _ bool) {
+		if rest && !open.Peek() && !dragging {
+			contentShown.Set(false)
+		}
+	})
 
 	ui.Column().Style(s.Width(s.Fill)).Children(func() {
 		ui.Column().
 			Style(
 				browserSourceSheetStyle,
 				s.Dynamic(func() s.Attr {
-					if h := height.Get(); h > 0 {
-						return s.Height(h)
+					if fixed.Get() {
+						return s.Height(height.Get())
 					}
 					return s.Height(s.Auto)
 				}),
@@ -300,18 +380,19 @@ func (a *App) browserSourceSheet(source *linkSource, onDiscussion func()) {
 								return
 							}
 							dragging, moved = true, false
+							openBeforeDrag = open.Peek()
 							dragStartX, dragStartY = ev.Window.X, ev.Window.Y
-							if open.Peek() {
-								if h := sheet.Bounds().H; h > browserSourceHandleHeight {
-									fullHeight = h
-								}
-								dragStartH = max(fullHeight, browserSourceHandleHeight)
-								contentShown.Set(true)
-							} else {
-								dragStartH = browserSourceHandleHeight
-								contentShown.Set(false)
+							ensureHeight()
+							if fullHeight <= browserSourceHandleHeight {
+								dragging = false
+								return
 							}
-							height.Set(dragStartH)
+							height.Stop()
+							dragStartH = height.Peek()
+							dragStartExpanded = dragStartH >= fullHeight-1
+							if dragStartH > browserSourceHandleHeight {
+								contentShown.Set(true)
+							}
 						case ui.PointerMove:
 							if !dragging {
 								return
@@ -330,7 +411,7 @@ func (a *App) browserSourceSheet(source *linkSource, onDiscussion func()) {
 								h = min(h, fullHeight)
 							}
 							h = max(h, browserSourceHandleHeight)
-							height.Set(h)
+							height.Jump(h)
 							contentShown.Set(h > browserSourceHandleHeight+1)
 						case ui.PointerRelease:
 							if !dragging {
@@ -341,20 +422,19 @@ func (a *App) browserSourceSheet(source *linkSource, onDiscussion func()) {
 								toggle()
 								return
 							}
+							rawH := dragStartH - (ev.Window.Y - dragStartY)
+							if dragStartExpanded && rawH-fullHeight >= browserSourceDismissPull && onClose != nil {
+								onClose()
+								return
+							}
 							middle := browserSourceHandleHeight + (fullHeight-browserSourceHandleHeight)/2
-							setOpen(height.Peek() >= middle)
+							openSheet(rawH >= middle)
 						case ui.PointerCancel:
 							if !dragging {
 								return
 							}
 							dragging, moved = false, false
-							if open.Peek() {
-								height.Set(0)
-								contentShown.Set(true)
-							} else {
-								height.Set(browserSourceHandleHeight)
-								contentShown.Set(false)
-							}
+							openSheet(openBeforeDrag)
 						}
 					},
 					func(k ui.KeyEvent) bool {
@@ -369,7 +449,7 @@ func (a *App) browserSourceSheet(source *linkSource, onDiscussion func()) {
 					},
 				)
 				ui.Show(func() bool { return contentShown.Get() }, func() {
-					a.browserSourceDetails(source, onDiscussion)
+					a.browserSourceDetails(source, onClose)
 				})
 			}).
 			Ref(&sheet)
@@ -405,7 +485,7 @@ func browserSourceHandle(label string, open *ui.Signal[bool], onPointer func(ui.
 	return handle
 }
 
-func (a *App) browserSourceDetails(source *linkSource, onDiscussion func()) {
+func (a *App) browserSourceDetails(source *linkSource, onClose func()) {
 	c := ui.Current()
 	author := source.displayAuthor()
 	ui.Column().
@@ -452,7 +532,7 @@ func (a *App) browserSourceDetails(source *linkSource, onDiscussion func()) {
 			ui.Row().
 				Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), s.PaddingTop(2)).
 				Children(func() {
-					browserSourceAction(iconChat, locales.BrowserBackToDiscussion(), onDiscussion)
+					browserSourceAction(iconChat, locales.BrowserBackToDiscussion(), onClose)
 					browserSourceAction(iconShare, locales.BrowserShareSource(), func() {
 						if a.share == nil {
 							c.Toast(locales.StoryShareUnavailable())
@@ -470,7 +550,7 @@ func (a *App) browserSourceDetails(source *linkSource, onDiscussion func()) {
 }
 
 func browserSourceAction(icon *ui.SVG, label string, onClick func()) ui.Element {
-	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(browserSourceActionStyle).OnClick(onClick)
+	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(browserIconActionStyle).OnClick(onClick)
 	btn.Children(func() {
 		ui.Icon(icon).Style(s.Width(20), s.Height(20), s.NoShrink(true))
 	})
