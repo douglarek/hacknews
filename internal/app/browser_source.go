@@ -162,7 +162,7 @@ var (
 	)
 	browserDomainStyle = s.Of(
 		s.Height(browserControlSize),
-		s.Padding(0, 8, 0, 2),
+		s.Padding(0, 2, 0, 8),
 		s.Radius(20),
 		s.Background(s.Palette.Surface),
 		s.BorderWidth(1),
