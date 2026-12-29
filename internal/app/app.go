@@ -60,6 +60,10 @@ type App struct {
 	// WebView cookie store.
 	account *accountModel
 
+	// updates owns the canary updater's state, shared by the account page
+	// builds and surviving its visits.
+	updates *updater
+
 	// linkMode is where external links open: in the app's browser or in
 	// the system browser. New sets the production persistence hooks;
 	// tests can leave them nil or replace the saver.
@@ -89,6 +93,7 @@ func newApp(api API, session accountSession) *App {
 		rootActive: ui.NewSignal(true),
 		stories:    make(map[int]storyRoute),
 		account:    newAccountModel(session),
+		updates:    newDefaultUpdater(),
 		linkMode:   ui.NewSignal(linkModeInApp),
 		share: func(win *mygo.Window, o mygo.ShareOptions) error {
 			return win.Share(o)
@@ -112,6 +117,7 @@ func newApp(api API, session accountSession) *App {
 // own.
 func (a *App) Setup() {
 	a.loadSettings()
+	a.updates.connectInstaller()
 	a.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:    appTitle,
 		Width:    420,

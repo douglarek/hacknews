@@ -602,6 +602,282 @@ func (msgs Messages) SettingsSaveFailed() string {
 	return Catalog.Format(msgs.locale, "settingsSaveFailed", nil)
 }
 
+// SettingsUpdateTitle says "Software update"
+// in the language the app shows.
+func SettingsUpdateTitle() string {
+	return Catalog.Say("settingsUpdateTitle", nil)
+}
+
+// SettingsUpdateTitle says "Software update"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateTitle() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateTitle", nil)
+}
+
+// SettingsUpdateCanary says "Canary"
+// in the language the app shows.
+func SettingsUpdateCanary() string {
+	return Catalog.Say("settingsUpdateCanary", nil)
+}
+
+// SettingsUpdateCanary says "Canary"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateCanary() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateCanary", nil)
+}
+
+// SettingsUpdateVersion says "Version {version}"
+// in the language the app shows.
+func SettingsUpdateVersion(version string) string {
+	return Catalog.Say("settingsUpdateVersion", map[string]any{"version": version})
+}
+
+// SettingsUpdateVersion says "Version {version}"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateVersion(version string) string {
+	return Catalog.Format(msgs.locale, "settingsUpdateVersion", map[string]any{"version": version})
+}
+
+// SettingsUpdateCanaryHint says "Built from every commit; each update installs the latest canary release."
+// in the language the app shows.
+func SettingsUpdateCanaryHint() string {
+	return Catalog.Say("settingsUpdateCanaryHint", nil)
+}
+
+// SettingsUpdateCanaryHint says "Built from every commit; each update installs the latest canary release."
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateCanaryHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateCanaryHint", nil)
+}
+
+// SettingsUpdateIdle says "Check for updates to get the latest canary build."
+// in the language the app shows.
+func SettingsUpdateIdle() string {
+	return Catalog.Say("settingsUpdateIdle", nil)
+}
+
+// SettingsUpdateIdle says "Check for updates to get the latest canary build."
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateIdle() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateIdle", nil)
+}
+
+// SettingsUpdateCheck says "Check for updates"
+// in the language the app shows.
+func SettingsUpdateCheck() string {
+	return Catalog.Say("settingsUpdateCheck", nil)
+}
+
+// SettingsUpdateCheck says "Check for updates"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateCheck() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateCheck", nil)
+}
+
+// SettingsUpdateChecking says "Checking for updates…"
+// in the language the app shows.
+func SettingsUpdateChecking() string {
+	return Catalog.Say("settingsUpdateChecking", nil)
+}
+
+// SettingsUpdateChecking says "Checking for updates…"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateChecking() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateChecking", nil)
+}
+
+// SettingsUpdateCheckingButton says "Checking…"
+// in the language the app shows.
+func SettingsUpdateCheckingButton() string {
+	return Catalog.Say("settingsUpdateCheckingButton", nil)
+}
+
+// SettingsUpdateCheckingButton says "Checking…"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateCheckingButton() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateCheckingButton", nil)
+}
+
+// SettingsUpdateUpToDate says "You're on the latest canary build."
+// in the language the app shows.
+func SettingsUpdateUpToDate() string {
+	return Catalog.Say("settingsUpdateUpToDate", nil)
+}
+
+// SettingsUpdateUpToDate says "You're on the latest canary build."
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateUpToDate() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateUpToDate", nil)
+}
+
+// SettingsUpdateAvailable says "A new canary build is available: {version}"
+// in the language the app shows.
+func SettingsUpdateAvailable(version string) string {
+	return Catalog.Say("settingsUpdateAvailable", map[string]any{"version": version})
+}
+
+// SettingsUpdateAvailable says "A new canary build is available: {version}"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateAvailable(version string) string {
+	return Catalog.Format(msgs.locale, "settingsUpdateAvailable", map[string]any{"version": version})
+}
+
+// SettingsUpdateDownload says "Download update"
+// in the language the app shows.
+func SettingsUpdateDownload() string {
+	return Catalog.Say("settingsUpdateDownload", nil)
+}
+
+// SettingsUpdateDownload says "Download update"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateDownload() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateDownload", nil)
+}
+
+// SettingsUpdateDownloading says "Downloading update… {percent}%"
+// in the language the app shows.
+func SettingsUpdateDownloading(percent string) string {
+	return Catalog.Say("settingsUpdateDownloading", map[string]any{"percent": percent})
+}
+
+// SettingsUpdateDownloading says "Downloading update… {percent}%"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateDownloading(percent string) string {
+	return Catalog.Format(msgs.locale, "settingsUpdateDownloading", map[string]any{"percent": percent})
+}
+
+// SettingsUpdateDownloadingButton says "Downloading…"
+// in the language the app shows.
+func SettingsUpdateDownloadingButton() string {
+	return Catalog.Say("settingsUpdateDownloadingButton", nil)
+}
+
+// SettingsUpdateDownloadingButton says "Downloading…"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateDownloadingButton() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateDownloadingButton", nil)
+}
+
+// SettingsUpdateReady says "The update is downloaded and ready to install."
+// in the language the app shows.
+func SettingsUpdateReady() string {
+	return Catalog.Say("settingsUpdateReady", nil)
+}
+
+// SettingsUpdateReady says "The update is downloaded and ready to install."
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateReady() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateReady", nil)
+}
+
+// SettingsUpdateInstall says "Install update"
+// in the language the app shows.
+func SettingsUpdateInstall() string {
+	return Catalog.Say("settingsUpdateInstall", nil)
+}
+
+// SettingsUpdateInstall says "Install update"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateInstall() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateInstall", nil)
+}
+
+// SettingsUpdateRetry says "Retry"
+// in the language the app shows.
+func SettingsUpdateRetry() string {
+	return Catalog.Say("settingsUpdateRetry", nil)
+}
+
+// SettingsUpdateRetry says "Retry"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateRetry() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateRetry", nil)
+}
+
+// SettingsUpdateDownloadAgain says "Download again"
+// in the language the app shows.
+func SettingsUpdateDownloadAgain() string {
+	return Catalog.Say("settingsUpdateDownloadAgain", nil)
+}
+
+// SettingsUpdateDownloadAgain says "Download again"
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateDownloadAgain() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateDownloadAgain", nil)
+}
+
+// SettingsUpdatePermission says "Allow Hacknews to install apps, then tap Install update again."
+// in the language the app shows.
+func SettingsUpdatePermission() string {
+	return Catalog.Say("settingsUpdatePermission", nil)
+}
+
+// SettingsUpdatePermission says "Allow Hacknews to install apps, then tap Install update again."
+// in the language of msgs.
+func (msgs Messages) SettingsUpdatePermission() string {
+	return Catalog.Format(msgs.locale, "settingsUpdatePermission", nil)
+}
+
+// SettingsUpdateInstalling says "The system installer is open. Follow its prompts to finish."
+// in the language the app shows.
+func SettingsUpdateInstalling() string {
+	return Catalog.Say("settingsUpdateInstalling", nil)
+}
+
+// SettingsUpdateInstalling says "The system installer is open. Follow its prompts to finish."
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateInstalling() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateInstalling", nil)
+}
+
+// SettingsUpdateFailedCheck says "Couldn't check for updates. Check your connection and try again."
+// in the language the app shows.
+func SettingsUpdateFailedCheck() string {
+	return Catalog.Say("settingsUpdateFailedCheck", nil)
+}
+
+// SettingsUpdateFailedCheck says "Couldn't check for updates. Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateFailedCheck() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateFailedCheck", nil)
+}
+
+// SettingsUpdateFailedDownload says "Couldn't download the update. Check your connection and try again."
+// in the language the app shows.
+func SettingsUpdateFailedDownload() string {
+	return Catalog.Say("settingsUpdateFailedDownload", nil)
+}
+
+// SettingsUpdateFailedDownload says "Couldn't download the update. Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateFailedDownload() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateFailedDownload", nil)
+}
+
+// SettingsUpdateFailedChecksum says "The update failed its checksum and was removed. Try again."
+// in the language the app shows.
+func SettingsUpdateFailedChecksum() string {
+	return Catalog.Say("settingsUpdateFailedChecksum", nil)
+}
+
+// SettingsUpdateFailedChecksum says "The update failed its checksum and was removed. Try again."
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateFailedChecksum() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateFailedChecksum", nil)
+}
+
+// SettingsUpdateFailedInstall says "Couldn't open the system installer."
+// in the language the app shows.
+func SettingsUpdateFailedInstall() string {
+	return Catalog.Say("settingsUpdateFailedInstall", nil)
+}
+
+// SettingsUpdateFailedInstall says "Couldn't open the system installer."
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateFailedInstall() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateFailedInstall", nil)
+}
+
 // BrowserWindowTitle says "Browser"
 // in the language the app shows.
 func BrowserWindowTitle() string {

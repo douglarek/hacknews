@@ -13,6 +13,7 @@
       "background": "#ff6600"
     },
     "splash": "#fff5ed",
-    "splashDark": "#1c1c1e"
+    "splashDark": "#1c1c1e",
+    "permissions": ["REQUEST_INSTALL_PACKAGES"]
   }
 }
