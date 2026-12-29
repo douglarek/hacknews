@@ -77,6 +77,9 @@ type App struct {
 	// browserVisit gives every in-app browser page its own router entry,
 	// keeping its WebView history separate from another article's.
 	browserVisit int
+	// browserSources keeps what held each link, shown at the bottom of its
+	// browser page.
+	browserSources map[int]linkSource
 }
 
 // New builds an App whose feed requests go to api and whose account
@@ -90,16 +93,17 @@ func New(api API, web *hnweb.Client) *App {
 
 func newApp(api API, session accountSession) *App {
 	a := &App{
-		api:        api,
-		tab:        ui.NewSignal(0),
-		pages:      ui.NewScrollState(),
-		router:     ui.NewRouter("/"),
-		rootActive: ui.NewSignal(true),
-		stories:    make(map[int]storyRoute),
-		account:    newAccountModel(session),
-		updates:    newDefaultUpdater(),
-		translator: newDefaultTranslator(),
-		linkMode:   ui.NewSignal(linkModeInApp),
+		api:            api,
+		tab:            ui.NewSignal(0),
+		pages:          ui.NewScrollState(),
+		router:         ui.NewRouter("/"),
+		rootActive:     ui.NewSignal(true),
+		stories:        make(map[int]storyRoute),
+		account:        newAccountModel(session),
+		updates:        newDefaultUpdater(),
+		translator:     newDefaultTranslator(),
+		linkMode:       ui.NewSignal(linkModeInApp),
+		browserSources: make(map[int]linkSource),
 		share: func(win *mygo.Window, o mygo.ShareOptions) error {
 			return win.Share(o)
 		},

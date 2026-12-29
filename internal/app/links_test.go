@@ -7,6 +7,7 @@ import (
 
 	"github.com/douglarek/hacknews/internal/hn"
 	"github.com/douglarek/hacknews/internal/locales"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -238,6 +239,11 @@ func TestCommentLinkWithAnchorOpensFocusedThread(t *testing.T) {
 
 func TestOutsideLinkOpensInAppBrowserByDefault(t *testing.T) {
 	a, _, story := linkedFixture(t, "https://example.com/feed-story")
+	var shared mygo.ShareOptions
+	a.share = func(_ *mygo.Window, options mygo.ShareOptions) error {
+		shared = options
+		return nil
+	}
 	tt := newShellTester(t, a, 900)
 	openLinkedFixture(t, a, tt, story, "the outside link")
 
@@ -253,7 +259,22 @@ func TestOutsideLinkOpensInAppBrowserByDefault(t *testing.T) {
 	if tt.HasText("Feed story about links") {
 		t.Errorf("the story stayed visible under the browser route: %v", tt.Texts())
 	}
-	if err := tt.Click(locales.ActionBack()); err != nil {
+	for _, want := range []string{"alice", "the outside link", locales.BrowserBackToDiscussion(), locales.BrowserShareSource()} {
+		if !tt.HasText(want) {
+			t.Errorf("browser source card is missing %q: %v", want, tt.Texts())
+		}
+	}
+	if source, ok := a.browserSources[a.browserVisit]; !ok ||
+		source.kind != linkSourceComment || source.author != "alice" || source.body == "" {
+		t.Errorf("comment link source = %+v, found %v", source, ok)
+	}
+	if err := tt.Click(locales.BrowserShareSource()); err != nil {
+		t.Fatal(err)
+	}
+	if shared.URL != "https://news.ycombinator.com/item?id=1" || shared.Title != "Feed story about links" {
+		t.Errorf("source share = %+v, want the comment link and story title", shared)
+	}
+	if err := tt.Click(locales.ActionClose()); err != nil {
 		t.Fatal(err)
 	}
 	settleRoute(tt)
@@ -294,7 +315,16 @@ func TestStoryReadArticleOpensInAppBrowserByDefault(t *testing.T) {
 	if got := tt.OpenedURLs(); len(got) != 0 {
 		t.Errorf("Read article left the app: opened %v", got)
 	}
-	if err := tt.Click(locales.ActionBack()); err != nil {
+	for _, want := range []string{"pg", "Feed story about links", locales.BrowserBackToDiscussion(), locales.BrowserShareSource()} {
+		if !tt.HasText(want) {
+			t.Errorf("browser source card is missing %q: %v", want, tt.Texts())
+		}
+	}
+	if source, ok := a.browserSources[a.browserVisit]; !ok ||
+		source.kind != linkSourceStory || source.title != "Feed story about links" {
+		t.Errorf("story link source = %+v, found %v", source, ok)
+	}
+	if err := tt.Click(locales.BrowserBackToDiscussion()); err != nil {
 		t.Fatal(err)
 	}
 	settleRoute(tt)

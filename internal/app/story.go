@@ -226,6 +226,9 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 	story := d.story.Get()
 	tr := d.storyTranslationView(story, c.Locale())
 	target := storyTarget(story)
+	source := func() linkSource {
+		return d.linkSourceForStory(story, d.storyTranslationView(story, c.Locale()).title)
+	}
 	kicker := "HACKER NEWS"
 	if d.tab != nil {
 		kicker += " · " + strings.ToUpper(feedTabTitle(d.tab.feed))
@@ -294,7 +297,7 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 							return
 						}
 					}
-					d.app.openExternal(c, target)
+					d.app.openExternal(c, target, source())
 				})
 			}
 			primary.Style(s.Grow(1))
@@ -326,7 +329,9 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 			more := iconAction(iconDots, locales.ActionMoreStory(), nil)
 			more.Style(storyIconButtonStyle)
 			more.Menu(func(m *ui.Menu) {
-				m.Item(locales.ActionOpenOnHN()).OnClick(func() { d.app.openExternal(c, story.HackerNewsURL()) })
+				m.Item(locales.ActionOpenOnHN()).OnClick(func() {
+					d.app.openExternal(c, story.HackerNewsURL(), source())
+				})
 				m.Item(locales.ActionCopyLink()).OnClick(func() {
 					c.WriteClipboard(target)
 					c.Toast(locales.ActionLinkCopied())
@@ -346,7 +351,7 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 				body := ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
 				body.Children(func() {
 					renderBlocks(tr.blocks, func(raw string) {
-						d.app.openExternal(c, raw)
+						d.app.openExternal(c, raw, source())
 					})
 				})
 				body.Selectable()
