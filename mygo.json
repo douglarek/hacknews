@@ -1,6 +1,6 @@
 {
   "name": "Hacknews",
-  "identifier": "com.douglarek.hacknews",
+  "identifier": "com.github.douglarek.hacknews",
   "version": "0.1.0",
   "out": "build",
   "main": "./cmd/hacknews",
