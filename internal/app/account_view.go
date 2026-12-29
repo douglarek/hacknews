@@ -183,9 +183,15 @@ func (a *App) accountLinkSetting(c *ui.Context) {
 			s.FontSize(14),
 			s.FontWeight(s.Semibold),
 		)
-		ui.Segmented(a.linkMode, locales.SettingsLinksInApp(), locales.SettingsLinksSystem()).
-			FillEqually().
-			Label(locales.SettingsOpenLinks())
+		choice := ui.SegmentedBase(a.linkMode)
+		choice.Group.Label(locales.SettingsOpenLinks()).Style(s.Gap(8)).Children(func() {
+			for _, label := range []string{locales.SettingsLinksInApp(), locales.SettingsLinksSystem()} {
+				label := label
+				choice.Segment().Label(label).Style(softChoiceStyle).Children(func() {
+					ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.NoWrap(true))
+				})
+			}
+		})
 		ui.Text(func() string {
 			if a.linkMode.Get() == linkModeInApp {
 				return locales.SettingsLinksInAppHint()

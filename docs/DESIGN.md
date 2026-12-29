@@ -144,7 +144,7 @@ emit(node):
 
 ### 链接打开与应用内浏览器（`browser.go`）
 
-- 账号页有一个“打开链接”设置：`In app` / `System browser`，默认 `In app`，用 `mygo/plugins/preferences` 保存在应用数据目录。打开方式只影响外链；HN 条目链接仍直接走 Router 打开原生讨论页。
+- 账号页有一个“打开链接”设置：`In app` / `System browser`，默认 `In app`，用 `mygo/plugins/preferences` 保存在应用数据目录。打开方式只影响外链；HN 条目链接仍直接走 Router 打开原生讨论页。两个选项是和“退出登录”同款的 soft 按钮（Surface 底、10 DIP 圆角、最小 40 DIP 高、13 DIP Semibold），左对齐排成一行；选中项用 HN 橙色文字与暖色底，不用系统分段控件。
 - 故事主按钮、故事与评论菜单里的“Open on Hacker News”、评论和自述正文里的外链都走同一个分发函数。`In app` 模式下 HTTPS 链接推入 `/browser/{visit}?url=…`；HTTP 链接、以及应用设置里的 `System browser` 都交给系统浏览器。Android 发布包不允许明文 HTTP，因此浏览器页只加载 HTTPS，避免链接在应用内直接失败。
 - 应用内浏览器是一页不可信 WebView，不注入应用绑定，并允许双指缩放，方便阅读桌面布局的页面。它拒绝非 HTTPS 导航、`javascript:` 等非网页协议和脚本自己打开的窗口；用户点击的 HTTP 链接改交系统浏览器，用户点击的 `target="_blank"` HTTPS 链接在同一个 WebView 内打开。
 - 浏览器顶栏左侧是返回，中间第一行是页面标题（未知时显示域名），第二行是当前域名，右上角图标可以临时改用系统浏览器。返回先退 WebView 历史，历史为空才退出浏览器页；Android 系统返回与顶栏返回保持同样行为。加载失败显示带重试的原生错误页。

@@ -80,6 +80,13 @@ var (
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
 		s.Cursor(s.CursorPointer),
 	)
+	// softChoiceStyle is a soft button used as one of a pair of choices:
+	// the chosen one wears the HN wash and orange text, as the selected
+	// feed tab does, instead of a segmented control's raised thumb.
+	softChoiceStyle = s.Of(
+		softButtonStyle,
+		s.Checked(s.Background(brandWash), s.TextColor(brand)),
+	)
 	// backToTopStyle floats over a long discussion or feed, so it keeps its
 	// own surface and hairline instead of sitting directly on the content.
 	backToTopStyle = s.Of(
