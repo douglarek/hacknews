@@ -87,14 +87,14 @@ func TestItemActionStatesReadsLinksAndState(t *testing.T) {
 
 func TestPerformActionFollowsLinkAndReturnsUpdatedState(t *testing.T) {
 	var (
-		gotPath, gotQuery, gotCookie, gotReferer string
-		calls                                    atomic.Int32
+		gotCookie, voteQuery, voteReferer string
+		calls                             atomic.Int32
 	)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
-		gotCookie, gotReferer = r.Header.Get("Cookie"), r.Header.Get("Referer")
+		gotCookie = r.Header.Get("Cookie")
 		if r.URL.Path == "/vote" {
+			voteQuery, voteReferer = r.URL.RawQuery, r.Header.Get("Referer")
 			http.Redirect(w, r, "/item?id=100", http.StatusFound)
 			return
 		}
@@ -114,13 +114,11 @@ func TestPerformActionFollowsLinkAndReturnsUpdatedState(t *testing.T) {
 	if gotCookie != "user=session-token" {
 		t.Errorf("Cookie = %q, want the HN session", gotCookie)
 	}
-	if gotPath == "/vote" {
-		if gotQuery != "id=202&how=up&auth=token" {
-			t.Errorf("vote query = %q, want it passed through", gotQuery)
-		}
-		if gotReferer != referer {
-			t.Errorf("Referer = %q, want %q", gotReferer, referer)
-		}
+	if voteQuery != "auth=token&how=up&id=202&js=t" {
+		t.Errorf("vote query = %q, want the auth, how, id and js marker", voteQuery)
+	}
+	if voteReferer != referer {
+		t.Errorf("Referer = %q, want %q", voteReferer, referer)
 	}
 	if !states[202].Voted() {
 		t.Errorf("updated state = %+v, want comment 202 voted", states[202])

@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 
@@ -153,6 +152,16 @@ func (s *Session) actionURL(link string) (string, error) {
 	if n, err := strconv.Atoi(id); err != nil || n <= 0 {
 		return "", errors.New("hnweb: action link has no item id")
 	}
+	if u.Path == "/vote" {
+		// The site's own vote JavaScript sends js=t on the request; the
+		// server-rendered href does not carry it. Keep the href's auth and
+		// goto and add the same marker so the vote is applied.
+		q := u.Query()
+		if q.Get("js") == "" {
+			q.Set("js", "t")
+			u.RawQuery = q.Encode()
+		}
+	}
 	return u.String(), nil
 }
 
@@ -190,8 +199,6 @@ func (s *Session) getPage(ctx context.Context, target, referer string) ([]byte, 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return nil, nil, &HTTPError{URL: target, Status: resp.StatusCode}
 	}
-	fmt.Fprintf(os.Stderr, "HNACT getPage target=%s referer=%s final=%s status=%d bytes=%d cookies=%d\n",
-		target, referer, finalURL, resp.StatusCode, len(body), len(s.cookies))
 	if isLoginPageBody(body) {
 		return nil, nil, ErrSignedOut
 	}

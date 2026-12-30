@@ -3,10 +3,8 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"net/http"
-	"os"
 	"strconv"
 	"time"
 
@@ -95,7 +93,6 @@ func (m *itemActionsModel) fetchStates(c *ui.Context, gen, pageID int) {
 		ctx, cancel := context.WithTimeout(context.Background(), itemActionTimeout)
 		defer cancel()
 		states, err := m.session.ItemActionStates(ctx, cookies, pageID)
-		fmt.Fprintf(os.Stderr, "HNACT states page=%d err=%v state=%+v\n", pageID, err, states[m.pageID])
 		c.Post(func() {
 			if gen != m.gen {
 				return
@@ -175,7 +172,6 @@ func (m *itemActionsModel) act(c *ui.Context, itemID int, kind itemActionKind) {
 	}
 	m.setPending(key, true)
 	current, known := m.states.Peek()[itemID]
-	fmt.Fprintf(os.Stderr, "HNACT act item=%d kind=%d known=%v state=%+v\n", itemID, kind, known, current)
 	if known {
 		switch kind {
 		case itemActionVote:
@@ -246,14 +242,12 @@ func (m *itemActionsModel) perform(c *ui.Context, cookies []*http.Cookie, itemID
 		defer cancel()
 		updated, err := m.session.PerformAction(ctx, cookies, link, referer)
 		var fetched map[int]hnweb.ItemActions
-		fmt.Fprintf(os.Stderr, "HNACT perform item=%d link=%s referer=%s err=%v updated=%+v\n", itemID, link, referer, err, updated[itemID])
 		if err == nil {
 			if _, ok := updated[itemID]; !ok {
 				// A vote link carries a goto back to an item page, but a
 				// favorite may answer without one. Confirm the state on
 				// the item page if the answer did not include it.
 				fetched, err = m.session.ItemActionStates(ctx, cookies, itemID)
-				fmt.Fprintf(os.Stderr, "HNACT refetch item=%d err=%v state=%+v\n", itemID, err, fetched[itemID])
 			}
 		}
 		c.Post(func() {
