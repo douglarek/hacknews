@@ -2,8 +2,11 @@ package app
 
 import (
 	"html"
+	"regexp"
 	"strings"
 )
+
+var previewItalic = regexp.MustCompile(`\*([^*]+)\*`)
 
 // commentPreviewHTML renders the reader's raw edit text closely enough to
 // show while Hacker News' read API catches up. The site's own rendered
@@ -33,10 +36,13 @@ func commentPreviewHTML(text string) string {
 		first := true
 		for i < len(lines) && strings.TrimSpace(lines[i]) != "" && !isIndentedCode(lines[i]) {
 			if !first {
-				b.WriteString("<br>")
+				// Hacker News keeps a single newline inside a paragraph;
+				// a browser collapses it to a space, so the preview does
+				// the same.
+				b.WriteString("\n")
 			}
 			first = false
-			b.WriteString(html.EscapeString(lines[i]))
+			b.WriteString(previewInline(lines[i]))
 			i++
 		}
 		b.WriteString("</p>")
@@ -45,12 +51,22 @@ func commentPreviewHTML(text string) string {
 }
 
 func isIndentedCode(line string) bool {
-	return strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
+	return strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t")
 }
 
 func trimCodeIndent(line string) string {
 	if strings.HasPrefix(line, "\t") {
 		return line[1:]
 	}
-	return line[4:]
+	return line[2:]
+}
+
+func previewInline(text string) string {
+	text = html.EscapeString(text)
+	text = strings.ReplaceAll(text, `\*`, "\x00")
+	text = strings.ReplaceAll(text, "**", "\x01")
+	text = previewItalic.ReplaceAllString(text, "<i>$1</i>")
+	text = strings.ReplaceAll(text, "\x00", "*")
+	text = strings.ReplaceAll(text, "\x01", "*")
+	return text
 }

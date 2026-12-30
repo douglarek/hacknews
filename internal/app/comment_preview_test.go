@@ -15,7 +15,12 @@ func TestCommentPreviewHTML(t *testing.T) {
 		{
 			name: "paragraphs and line breaks",
 			raw:  "first line\nsecond line\n\nthird paragraph",
-			want: "<p>first line<br>second line</p><p>third paragraph</p>",
+			want: "<p>first line\nsecond line</p><p>third paragraph</p>",
+		},
+		{
+			name: "italics and literal asterisks",
+			raw:  `an *italic* word and \*literal\* plus **`,
+			want: "<p>an <i>italic</i> word and *literal* plus *</p>",
 		},
 		{
 			name: "escapes html",
@@ -24,7 +29,7 @@ func TestCommentPreviewHTML(t *testing.T) {
 		},
 		{
 			name: "indented code",
-			raw:  "    x < y\n    z\n\nafter",
+			raw:  "  x < y\n  z\n\nafter",
 			want: "<pre><code>x &lt; y\nz</code></pre><p>after</p>",
 		},
 		{
@@ -43,7 +48,7 @@ func TestCommentPreviewHTML(t *testing.T) {
 
 func TestCommentPreviewTextAndEditCheck(t *testing.T) {
 	preview := commentPreviewHTML("First line\nsecond line\n\nnext")
-	if got := hnhtml.Text(preview); got != "First line\nsecond line\nnext" {
+	if got := hnhtml.Text(preview); got != "First line second line\nnext" {
 		t.Errorf("preview text = %q", got)
 	}
 	if !editTextReady("<p>Edited <i>comment.</i></p>", "<p>Original comment.</p>", "Edited comment.") {
