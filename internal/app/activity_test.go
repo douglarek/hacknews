@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/douglarek/hacknews/internal/hn"
 	"github.com/douglarek/hacknews/internal/hnweb"
 	"github.com/douglarek/hacknews/internal/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 func activityItemOfStory(story hn.Item) hnweb.ActivityItem {
@@ -256,6 +258,134 @@ func TestAccountListsSwipeBetweenSubmissionsAndComments(t *testing.T) {
 			})
 		})
 	}
+}
+
+// newActivityModelTester gives a bare activity model a window Context to
+// post its answers to, without building the whole account page.
+func newActivityModelTester(t *testing.T, m *activityModel, username string) *ui.Tester {
+	t.Helper()
+	start := ui.NewSignal(true)
+	return ui.NewTester(func() {
+		c := ui.Current()
+		ui.Watch(func() bool { return start.Get() }, func(on, _ bool) {
+			if on {
+				m.Start(c, username)
+			}
+		})
+		ui.Text("activity test")
+	}, 390, 300)
+}
+
+func TestActivityRefreshReplacesRowsAndKeepsThemOnFailure(t *testing.T) {
+	first := hnweb.ActivityItem{ID: 1, Title: "First story", By: "alice", Time: testNow.Unix()}
+	second := hnweb.ActivityItem{ID: 2, Title: "Second story", By: "alice", Time: testNow.Unix()}
+	session := newFakeAccountSession()
+	session.signIn("alice")
+	var version atomic.Int32
+	version.Store(1)
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	session.serveActivity(func(ctx context.Context, _ []*http.Cookie, username string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error) {
+		if username != "alice" || req.Kind != hnweb.ActivitySubmitted || req.Comments || req.More != "" {
+			t.Errorf("activity request = %q %+v, want alice's first submissions page", username, req)
+		}
+		switch version.Load() {
+		case 1:
+			return hnweb.ActivityPage{
+				Items: []hnweb.ActivityItem{first},
+				More:  "/submitted?id=alice&next=1",
+			}, nil
+		case 2:
+			select {
+			case entered <- struct{}{}:
+			case <-ctx.Done():
+				return hnweb.ActivityPage{}, ctx.Err()
+			}
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return hnweb.ActivityPage{}, ctx.Err()
+			}
+			return hnweb.ActivityPage{Items: []hnweb.ActivityItem{second}}, nil
+		case 3:
+			return hnweb.ActivityPage{}, errors.New("offline")
+		default:
+			return hnweb.ActivityPage{}, hnweb.ErrSignedOut
+		}
+	})
+	m := newActivityModel(session, hnweb.ActivityRequest{Kind: hnweb.ActivitySubmitted})
+	t.Cleanup(m.Close)
+	tt := newActivityModelTester(t, m, "alice")
+	waitFor(t, tt, "first activity page", func() bool {
+		return m.status.Peek() == activityReady && len(m.items.Peek()) == 1 && m.hasMore.Peek()
+	})
+
+	version.Store(2)
+	m.refreshing.Set(true)
+	m.Refresh()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh request did not start")
+	}
+	if !m.refreshing.Peek() {
+		t.Error("refresh is not marked in progress while its request runs")
+	}
+	close(release)
+	waitFor(t, tt, "refreshed activity page", func() bool {
+		items := m.items.Peek()
+		return !m.refreshing.Peek() && m.status.Peek() == activityReady &&
+			len(items) == 1 && items[0].ID == second.ID && !m.hasMore.Peek()
+	})
+
+	version.Store(3)
+	m.refreshing.Set(true)
+	m.Refresh()
+	waitFor(t, tt, "failed refresh", func() bool {
+		items := m.items.Peek()
+		return !m.refreshing.Peek() && m.status.Peek() == activityReady &&
+			len(items) == 1 && items[0].ID == second.ID
+	})
+	if !tt.HasText(locales.FeedRefreshFailed()) {
+		t.Errorf("failed refresh did not tell the reader to pull again: %v", tt.Texts())
+	}
+
+	version.Store(4)
+	m.refreshing.Set(true)
+	m.Refresh()
+	waitFor(t, tt, "expired session after refresh", func() bool {
+		return !m.refreshing.Peek() && m.status.Peek() == activityError && m.signedOut.Peek()
+	})
+}
+
+func TestActivityRefreshFromEmptyList(t *testing.T) {
+	item := hnweb.ActivityItem{ID: 3, Title: "New upvote", By: "alice", Time: testNow.Unix()}
+	session := newFakeAccountSession()
+	session.signIn("alice")
+	var version atomic.Int32
+	version.Store(1)
+	session.serveActivity(func(_ context.Context, _ []*http.Cookie, _ string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error) {
+		if req.Kind != hnweb.ActivityUpvoted || !req.Comments || req.More != "" {
+			t.Errorf("activity request = %+v, want alice's first upvoted comments page", req)
+		}
+		if version.Load() == 1 {
+			return hnweb.ActivityPage{}, nil
+		}
+		return hnweb.ActivityPage{Items: []hnweb.ActivityItem{item}}, nil
+	})
+	m := newActivityModel(session, hnweb.ActivityRequest{Kind: hnweb.ActivityUpvoted, Comments: true})
+	t.Cleanup(m.Close)
+	tt := newActivityModelTester(t, m, "alice")
+	waitFor(t, tt, "empty activity page", func() bool {
+		return m.status.Peek() == activityReady && len(m.items.Peek()) == 0
+	})
+	version.Store(2)
+	m.refreshing.Set(true)
+	m.Refresh()
+	waitFor(t, tt, "activity page after refresh", func() bool {
+		items := m.items.Peek()
+		return !m.refreshing.Peek() && len(items) == 1 && items[0].ID == item.ID
+	})
 }
 
 func TestAccountFavoritesListsAndHint(t *testing.T) {
