@@ -23,10 +23,6 @@ const (
 	// sheet does not sit beside the story's content as two footers.
 	browserSplitCoverStart float32 = 0.55
 	browserSplitCoverEnd   float32 = 0.90
-	// The top bar leaves as the browser finishes opening: the split is
-	// visible for the whole motion, with the bar's seam leading the gap,
-	// and its last strip goes as the browser covers the story content.
-	browserSplitTopBarEnd float32 = 0.90
 )
 
 func splitSmooth(t float32) float32 {
@@ -34,11 +30,11 @@ func splitSmooth(t float32) float32 {
 	return t * t * (3 - 2*t)
 }
 
-// browserSplitTopBarProgress moves the story top bar up with the split, so
-// it stays visible as one half of the tear until the browser has covered
-// the content.
+// browserSplitTopBarProgress lets the top bar fade and lift over the whole
+// split, while the browser's top edge rises over it, so its departure is
+// visible rather than clipped away.
 func browserSplitTopBarProgress(p float32) float32 {
-	return min(max(p/browserSplitTopBarEnd, 0), 1)
+	return min(max(p, 0), 1)
 }
 
 // browserSplitGapBottom is the lower edge of the browser's growing window
@@ -190,6 +186,42 @@ func (s *browserSession) view() {
 	page := wv.Page()
 	s.wv, s.page = wv, page
 	loadFailed := ui.NewSignal(false)
+	// loading shows the reload button's spinner: it follows the page's
+	// loads and stays for a moment after a manual reload so the tap has
+	// feedback even when the page reloads from the cache at once.
+	loading := ui.NewSignal(false)
+	pageLoading := ui.NewSignal(false)
+	var reloadSeq int
+	var minLoading bool
+	startLoad := func(minShow time.Duration) {
+		reloadSeq++
+		seq := reloadSeq
+		minLoading = minShow > 0
+		pageLoading.Set(true)
+		loading.Set(true)
+		if minShow > 0 {
+			c.After(minShow, func() {
+				if s.closed || seq != reloadSeq {
+					return
+				}
+				minLoading = false
+				if !pageLoading.Peek() {
+					loading.Set(false)
+				}
+			})
+		}
+	}
+	finishLoad := func() {
+		c.Post(func() {
+			if s.closed {
+				return
+			}
+			pageLoading.Set(false)
+			if !minLoading {
+				loading.Set(false)
+			}
+		})
+	}
 	currentURL := ui.NewSignal(s.target.URL)
 	sourceScroll := ui.NewSignal(browserScrollEvent{})
 	systemAction := func() {
@@ -309,8 +341,16 @@ func (s *browserSession) view() {
 			}
 			loadFailed.Set(true)
 		})
+		finishLoad()
 	})
 	s.offs = append(s.offs, offDidFail)
+	offDidFinish := page.OnDidFinishLoad(func() {
+		if s.closed {
+			return
+		}
+		finishLoad()
+	})
+	s.offs = append(s.offs, offDidFinish)
 	// The preload script reports only the scroll direction. It runs before
 	// the page's own scripts, and this listener is in place before the page
 	// loads, so MyGo's console wrapper is part of the page from the start.
@@ -338,6 +378,7 @@ func (s *browserSession) view() {
 		}
 		target := currentURL.Peek()
 		loadFailed.Set(false)
+		startLoad(0)
 		if err := page.LoadURL(target); err != nil {
 			loadFailed.Set(true)
 		}
@@ -350,8 +391,10 @@ func (s *browserSession) view() {
 			retry()
 			return
 		}
+		startLoad(450 * time.Millisecond)
 		page.Reload()
 	}
+	startLoad(0)
 	if err := page.LoadURL(s.target.URL); err != nil {
 		c.Post(func() {
 			if !s.closed {
@@ -361,7 +404,7 @@ func (s *browserSession) view() {
 	}
 
 	a.browserOverlayFrame(func() {
-		a.browserPageContent(s.source, sourceScroll, s.host.Get, a.closeBrowser, systemAction, refreshAction, copyLink, func() {
+		a.browserPageContent(s.source, sourceScroll, s.host.Get, a.closeBrowser, systemAction, refreshAction, copyLink, loading.Get, func() {
 			ui.Show(func() bool { return loadFailed.Get() }, func() {
 				statusMessage(
 					iconCloudOff,
@@ -384,7 +427,7 @@ func (s *browserSession) fallback(c *ui.Context) {
 		}, nil, func() {
 			c.WriteClipboard(target.URL)
 			c.Toast(locales.ActionLinkCopied())
-		}, func() {
+		}, nil, func() {
 			statusMessage(
 				iconCloudOff,
 				locales.BrowserUnavailableTitle(),

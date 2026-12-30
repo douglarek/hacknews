@@ -40,7 +40,7 @@ func TestBrowserSourceFollowsPageScroll(t *testing.T) {
 		shareTitle: "Feed story about links",
 	}
 	tt := ui.NewTester(func() {
-		a.browserPageContent(source, scroll, func() string { return "example.com" }, func() {}, func() {}, func() {}, func() {}, func() {
+		a.browserPageContent(source, scroll, func() string { return "example.com" }, func() {}, func() {}, func() {}, func() {}, nil, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
 		})
 	}, 390, 700)

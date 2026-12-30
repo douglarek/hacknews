@@ -221,7 +221,7 @@ var (
 // browserPageContent builds the browser route: the page fills the window,
 // the controls float over its bottom edge, and the source sheet sits
 // beneath the page.
-func (a *App) browserPageContent(source *linkSource, scroll *ui.Signal[browserScrollEvent], host func() string, closeBrowser, openSystem, refresh, copyLink func(), content func()) {
+func (a *App) browserPageContent(source *linkSource, scroll *ui.Signal[browserScrollEvent], host func() string, closeBrowser, openSystem, refresh, copyLink func(), loading func() bool, content func()) {
 	ui.Column().Style(pageStyle).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
 			content()
@@ -234,7 +234,7 @@ func (a *App) browserPageContent(source *linkSource, scroll *ui.Signal[browserSc
 				).
 				PassThrough(true).
 				Children(func() {
-					a.browserToolbar(host, closeBrowser, openSystem, refresh, copyLink)
+					a.browserToolbar(host, closeBrowser, openSystem, refresh, copyLink, loading)
 				})
 		})
 		if source != nil {
@@ -243,7 +243,7 @@ func (a *App) browserPageContent(source *linkSource, scroll *ui.Signal[browserSc
 	})
 }
 
-func (a *App) browserToolbar(host func() string, closeBrowser, openSystem, refresh, copyLink func()) {
+func (a *App) browserToolbar(host func() string, closeBrowser, openSystem, refresh, copyLink func(), loading func() bool) {
 	hasMenu := openSystem != nil || copyLink != nil
 	ui.Row().
 		Style(
@@ -275,7 +275,7 @@ func (a *App) browserToolbar(host func() string, closeBrowser, openSystem, refre
 					})
 				})
 			if refresh != nil {
-				browserControlButton(iconRefresh, locales.ActionReload(), refresh)
+				browserRefreshButton(refresh, loading)
 			}
 		})
 }
@@ -284,6 +284,22 @@ func browserControlButton(icon *ui.SVG, label string, onClick func()) ui.Element
 	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(browserControlStyle).OnClick(onClick)
 	btn.Children(func() {
 		ui.Icon(icon).Style(s.Width(20), s.Height(20), s.NoShrink(true))
+	})
+	return btn
+}
+
+// browserRefreshButton is the reload button. While the page loads it shows
+// a spinner and ignores taps, as the story page's refresh button does.
+func browserRefreshButton(refresh func(), loading func() bool) ui.Element {
+	label := locales.ActionReload()
+	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(browserControlStyle).OnClick(refresh)
+	btn.Disabled(func() bool { return loading != nil && loading() })
+	btn.Children(func() {
+		ui.Show(func() bool { return loading != nil && loading() }, func() {
+			ui.Spinner().Style(s.Width(18), s.Height(18))
+		}, func() {
+			ui.Icon(iconRefresh).Style(s.Width(20), s.Height(20), s.NoShrink(true))
+		})
 	})
 	return btn
 }
