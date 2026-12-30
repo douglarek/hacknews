@@ -129,6 +129,12 @@ func (f *fakeAPI) addItems(items ...hn.Item) {
 	}
 }
 
+func (f *fakeAPI) freshItemCallCount(id int) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.freshItemCalls[id]
+}
+
 func newTestApp(api API) *App {
 	a := newApp(api, newFakeAccountSession())
 	// Tests do not have a real window to share from.

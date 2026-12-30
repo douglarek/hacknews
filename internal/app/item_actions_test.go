@@ -83,8 +83,10 @@ func waitAccessNamed(t *testing.T, tt *ui.Tester, name string) {
 
 func TestStoryVoteAndFavoriteToggle(t *testing.T) {
 	a, session, story, _ := actionsFixture(t)
+	api := a.api.(*fakeAPI)
 	session.signIn("alice")
 	var mu sync.Mutex
+	score := story.Score
 	current := map[int]hnweb.ItemActions{
 		500: {
 			VoteUn:        storyVoteUnLink,
@@ -111,8 +113,10 @@ func TestStoryVoteAndFavoriteToggle(t *testing.T) {
 			switch link {
 			case storyVoteUnLink:
 				state.VoteUn, state.VoteUp = "", storyVoteUpLink
+				score--
 			case storyVoteUpLink:
 				state.VoteUp, state.VoteUn = "", storyVoteUnLink
+				score++
 			case storyUnfavLink:
 				state.Unfavorite, state.Favorite = "", storyFavLink
 			case storyFavLink:
@@ -121,6 +125,9 @@ func TestStoryVoteAndFavoriteToggle(t *testing.T) {
 				t.Errorf("unexpected action link %q", link)
 			}
 			current[500] = state
+			updatedStory := story
+			updatedStory.Score = score
+			api.addItems(updatedStory)
 			return map[int]hnweb.ItemActions{500: state}, nil
 		},
 	)
@@ -137,10 +144,16 @@ func TestStoryVoteAndFavoriteToggle(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitAccessNamed(t, tt, locales.ActionUpvoteStory())
+	waitFor(t, tt, "story score after unvoting", func() bool {
+		return tt.HasText(locales.FeedPoints(story.Score - 1))
+	})
 	if err := tt.Click(locales.ActionUpvoteStory()); err != nil {
 		t.Fatal(err)
 	}
 	waitAccessNamed(t, tt, locales.ActionUnvoteStory())
+	waitFor(t, tt, "story score after upvoting", func() bool {
+		return tt.HasText(locales.FeedPoints(story.Score))
+	})
 	if err := tt.Click(locales.ActionUnfavoriteStory()); err != nil {
 		t.Fatal(err)
 	}

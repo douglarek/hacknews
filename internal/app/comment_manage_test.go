@@ -159,7 +159,7 @@ func TestEditOwnCommentLoadsOriginalAndSaves(t *testing.T) {
 			t.Error("EditComment got no session cookies")
 		}
 		updated := comment
-		updated.Text = "<p>Edited comment.</p>"
+		updated.Text = "<p>Edited <i>comment.</i></p>"
 		api.addItems(updated)
 		return nil
 	})
@@ -192,12 +192,20 @@ func TestEditOwnCommentLoadsOriginalAndSaves(t *testing.T) {
 	}
 	waitFor(t, tt, "edit saved and discussion refreshed", func() bool {
 		_, editCalls, _ := session.commentManageSnapshot()
-		return len(editCalls) == 1 && !d.composer.open.Peek() &&
-			tt.HasText("Edited comment.")
+		if d.store == nil {
+			return false
+		}
+		n, ok := d.store.nodes[comment.ID]
+		_, pending := d.pendingEdits[comment.ID]
+		return len(editCalls) == 1 && !d.composer.open.Peek() && ok && !pending &&
+			n.item.Text == "<p>Edited <i>comment.</i></p>"
 	})
-	waitFor(t, tt, "story refresh after editing", func() bool {
-		return api.freshItemCalls[story.ID] > 0 && !d.refreshing.Peek()
-	})
+	if _, pending := d.pendingEdits[comment.ID]; pending {
+		t.Error("edit preview still pending after the read API returned the edit")
+	}
+	if got := api.freshItemCallCount(comment.ID); got == 0 {
+		t.Error("editing did not read the comment freshly")
+	}
 	textCalls, editCalls, _ := session.commentManageSnapshot()
 	if len(textCalls) != 1 || textCalls[0] != comment.ID {
 		t.Errorf("CommentEditText calls = %v, want one for %d", textCalls, comment.ID)
@@ -270,7 +278,7 @@ func TestEditOwnCommentFailureKeepsDraft(t *testing.T) {
 	if got := d.composer.draft.Peek(); got != "Keep this edit" {
 		t.Errorf("draft after failure = %q, want the typed text", got)
 	}
-	if got := api.freshItemCalls[story.ID]; got != 0 {
+	if got := api.freshItemCallCount(story.ID); got != 0 {
 		t.Errorf("failed edit refreshed the story %d times", got)
 	}
 
@@ -298,6 +306,91 @@ func TestEditOwnCommentFailureKeepsDraft(t *testing.T) {
 	}
 	if len(editCalls) != 1 {
 		t.Errorf("EditComment calls = %+v, want one", editCalls)
+	}
+}
+
+func TestEditCompensationKeepsPreviewUntilReadAPICatchesUp(t *testing.T) {
+	a, api, session, story, comment := commentManageFixture(t, "alice")
+	session.signIn("alice")
+	session.serveActions(
+		func(_ context.Context, _ []*http.Cookie, _ int) (map[int]hnweb.ItemActions, error) {
+			return manageActionStates(story.ID, comment.ID, true), nil
+		},
+		func(context.Context, []*http.Cookie, string, string) (map[int]hnweb.ItemActions, error) {
+			t.Error("unexpected action")
+			return nil, nil
+		},
+	)
+	session.serveCommentEditText(func(context.Context, []*http.Cookie, int) (string, error) {
+		return "Original comment.", nil
+	})
+	session.serveEditComment(func(_ context.Context, _ []*http.Cookie, commentID int, text string) error {
+		if commentID != comment.ID || text != "Edited comment." {
+			t.Errorf("EditComment(%d, %q)", commentID, text)
+		}
+		// The write succeeded, but the read API still returns the old text.
+		return nil
+	})
+
+	d := newStoryDetailForTest(a, story, 0)
+	d.freshRetryDelays = []time.Duration{20 * time.Millisecond}
+	tt := newStoryTester(t, d, 900)
+	waitFor(t, tt, "own comment and its actions", func() bool {
+		return d.actions.loaded.Peek() && tt.HasText("Original comment.")
+	})
+	waitAccessNamed(t, tt, locales.ActionEditComment())
+	if err := tt.Click(locales.ActionEditComment()); err != nil {
+		t.Fatal(err)
+	}
+	waitAccessNamed(t, tt, locales.ActionSaveComment())
+	tt.Advance(time.Second)
+	waitFor(t, tt, "original text loaded", func() bool {
+		return d.composer.open.Peek() && !d.composer.editLoading.Peek()
+	})
+	if err := tt.Focus(locales.CommentInputLabel()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("Edited comment.")
+	if err := tt.Click(locales.ActionSaveComment()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "edit saved with a local preview", func() bool {
+		_, editCalls, _ := session.commentManageSnapshot()
+		_, pending := d.pendingEdits[comment.ID]
+		return len(editCalls) == 1 && !d.composer.open.Peek() && pending &&
+			tt.HasText("Edited comment.")
+	})
+	if tt.HasText("Original comment.") {
+		t.Errorf("the stale comment text stayed after saving the edit: %v", tt.Texts())
+	}
+
+	d.refresh()
+	waitFor(t, tt, "manual refresh while the read API is stale", func() bool {
+		return api.freshItemCallCount(story.ID) > 0 && !d.refreshing.Peek()
+	})
+	tt.Frame()
+	if !tt.HasText("Edited comment.") || tt.HasText("Original comment.") {
+		t.Errorf("a stale manual refresh replaced the local edit: %v", tt.Texts())
+	}
+	n := d.store.nodes[comment.ID]
+	if n == nil || n.item.Text != "<p>Edited comment.</p>" {
+		t.Fatalf("local preview after stale refresh = %+v, want the preview HTML", n)
+	}
+	if _, pending := d.pendingEdits[comment.ID]; !pending {
+		t.Error("preview stopped waiting before the read API returned the edit")
+	}
+
+	edited := comment
+	edited.Text = "<p>Edited <i>comment.</i></p>"
+	api.addItems(edited)
+	waitFor(t, tt, "read API catches up with the edit", func() bool {
+		n := d.store.nodes[comment.ID]
+		_, pending := d.pendingEdits[comment.ID]
+		return n != nil && !pending && n.item.Text == edited.Text
+	})
+	if !tt.HasText("Edited comment.") {
+		t.Errorf("edited comment missing after the read API caught up: %v", tt.Texts())
 	}
 }
 
@@ -465,13 +558,87 @@ func TestDeleteOwnCommentFailureShowsToast(t *testing.T) {
 	if !tt.HasText("Original comment.") {
 		t.Error("a failed delete removed the comment")
 	}
-	if got := api.freshItemCalls[story.ID]; got != 0 {
+	if got := api.freshItemCallCount(story.ID); got != 0 {
 		t.Errorf("failed delete refreshed the story %d times", got)
 	}
 	if d.deleter.busy.Peek() || d.deleter.open.Peek() {
 		t.Error("delete state stayed active after failure")
 	}
 	waitAccessNamed(t, tt, locales.ActionDeleteComment())
+}
+
+func TestDeleteCompensationWaitsForDeletion(t *testing.T) {
+	a, api, session, story, comment := commentManageFixture(t, "alice")
+	session.signIn("alice")
+	session.serveActions(
+		func(_ context.Context, _ []*http.Cookie, _ int) (map[int]hnweb.ItemActions, error) {
+			return manageActionStates(story.ID, comment.ID, true), nil
+		},
+		func(context.Context, []*http.Cookie, string, string) (map[int]hnweb.ItemActions, error) {
+			t.Error("unexpected action")
+			return nil, nil
+		},
+	)
+	session.serveDeleteComment(func(_ context.Context, _ []*http.Cookie, commentID, storyID int) error {
+		if commentID != comment.ID || storyID != story.ID {
+			t.Errorf("DeleteComment(%d, %d)", commentID, storyID)
+		}
+		// The write succeeded, but the read API still returns the comment.
+		return nil
+	})
+
+	d := newStoryDetailForTest(a, story, 0)
+	d.freshRetryDelays = []time.Duration{20 * time.Millisecond}
+	tt := newStoryTester(t, d, 900)
+	waitFor(t, tt, "own comment and its actions", func() bool {
+		return d.actions.loaded.Peek() && tt.HasText("Original comment.")
+	})
+	waitAccessNamed(t, tt, locales.ActionDeleteComment())
+	if err := tt.Click(locales.ActionDeleteComment()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "delete confirmation sheet", func() bool {
+		return d.deleter.open.Peek() && tt.HasText(locales.CommentDeleteTitle())
+	})
+	waitAccessNamed(t, tt, locales.ActionDelete())
+	tt.Advance(time.Second)
+	if err := tt.Click(locales.ActionDelete()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "delete notice", func() bool {
+		return tt.HasText(locales.CommentDeletedNotice())
+	})
+	waitFor(t, tt, "deleted comment polled", func() bool {
+		return api.freshItemCallCount(comment.ID) > 0
+	})
+	if !tt.HasText("Original comment.") {
+		t.Error("the comment disappeared before the read API reported it deleted")
+	}
+	if n := d.store.nodes[comment.ID]; n == nil || n.item.Deleted {
+		t.Fatalf("comment node = %+v, want it still present and not yet marked deleted", n)
+	}
+	if got := api.freshItemCallCount(story.ID); got != 0 {
+		t.Errorf("story refreshed %d times before the deletion reached the read API", got)
+	}
+
+	deleted := comment
+	deleted.Deleted = true
+	deleted.Text = ""
+	api.addItems(deleted)
+	waitFor(t, tt, "deletion reaches the read API", func() bool {
+		n := d.store.nodes[comment.ID]
+		return n != nil && n.item.Deleted
+	})
+	waitFor(t, tt, "quiet story refresh after deletion", func() bool {
+		return api.freshItemCallCount(story.ID) > 0 && !d.refreshing.Peek()
+	})
+	tt.Frame()
+	if tt.HasText("Original comment.") || tt.HasText(locales.CommentDeleted()) {
+		t.Errorf("a deleted leaf comment is still shown: %v", tt.Texts())
+	}
+	if tt.HasText(locales.StoryRefreshed()) {
+		t.Errorf("the delete refresh toast competed with the delete notice: %v", tt.Texts())
+	}
 }
 
 func TestThreadHidesDeletedLeafButKeepsDeletedParent(t *testing.T) {

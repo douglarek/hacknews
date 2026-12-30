@@ -48,6 +48,10 @@ type itemActionsModel struct {
 	username string
 	gen      int
 	loading  bool
+
+	// onApplied tells the story page that the item page confirmed a write.
+	// Its read-API data may still need refreshing.
+	onApplied func(c *ui.Context, itemID int, kind itemActionKind, desired bool)
 }
 
 func newItemActionsModel(session accountSession, pageID int) *itemActionsModel {
@@ -288,6 +292,9 @@ func (m *itemActionsModel) perform(c *ui.Context, cookies []*http.Cookie, itemID
 				return
 			}
 			m.clearPending(key)
+			if m.onApplied != nil {
+				m.onApplied(c, itemID, kind, desired)
+			}
 		})
 	}()
 }

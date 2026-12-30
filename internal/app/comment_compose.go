@@ -179,6 +179,12 @@ func (m *commentComposer) Submit(c *ui.Context) {
 		m.errMsg.Set(locales.ActionSignInRequired())
 		return
 	}
+	var oldKids []int
+	if !target.edit && m.detail != nil {
+		// Snapshot before the write starts: a concurrent refresh must not
+		// make the new comment look like it was already there.
+		oldKids = m.detail.commentKids(target.parent)
+	}
 	m.errMsg.Set("")
 	m.submitting.Set(true)
 	go func() {
@@ -210,15 +216,15 @@ func (m *commentComposer) Submit(c *ui.Context) {
 				m.draft.Set("")
 				m.open.Set(false)
 			}
-			m.refreshAfterPost()
+			if m.detail != nil {
+				if target.edit {
+					m.detail.applyCommentEdit(c, target.parent, text)
+				} else {
+					m.detail.compensateNewComment(c, target.parent, oldKids)
+				}
+			}
 		})
 	}()
-}
-
-func (m *commentComposer) refreshAfterPost() {
-	if m.detail != nil {
-		m.detail.refreshAfterPost()
-	}
 }
 
 func describeCommentPostError(err error) string {

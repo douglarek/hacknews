@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -111,7 +112,7 @@ func TestCommentReplyPostsAndRefreshesThread(t *testing.T) {
 	if _, ok := d.composer.drafts[commentDraftKey{parent: parent.ID}]; ok {
 		t.Error("saved draft remains after posting")
 	}
-	if got := api.freshItemCalls[story.ID]; got == 0 {
+	if got := api.freshItemCallCount(story.ID); got == 0 {
 		t.Error("posting did not refresh the story")
 	}
 	if u := tt.Untracked(); len(u) > 0 {
@@ -119,6 +120,79 @@ func TestCommentReplyPostsAndRefreshesThread(t *testing.T) {
 	}
 	if e := tt.StaticEffects(); len(e) > 0 {
 		t.Errorf("effects that read no signal: %v", e)
+	}
+}
+
+func TestPostCompensationWaitsForNewKid(t *testing.T) {
+	a, api, story, parent := composerFixture(t)
+	session := accountSessionOf(t, a)
+	reply := hn.Item{
+		ID:     2,
+		Type:   "comment",
+		Parent: parent.ID,
+		By:     "alice",
+		Time:   testNow.Unix(),
+		Text:   "<p>My new reply.</p>",
+	}
+	session.servePostComment(func(_ context.Context, _ []*http.Cookie, parentID, storyID int, text string) error {
+		if parentID != parent.ID || storyID != story.ID || text != "A test reply" {
+			t.Errorf("PostComment(%d, %d, %q), want parent %d story %d", parentID, storyID, text, parent.ID, story.ID)
+		}
+		// Hacker News accepted the reply, but its read API has not caught
+		// up yet.
+		return nil
+	})
+
+	d := newStoryDetailForTest(a, story, 0)
+	d.freshRetryDelays = []time.Duration{20 * time.Millisecond}
+	tt := newStoryTester(t, d, 900)
+	waitFor(t, tt, "parent comment", func() bool { return tt.HasText("Parent comment.") })
+	replyLabel := locales.ActionReplyTo("bob")
+	waitFor(t, tt, "reply button", func() bool {
+		_, ok := tt.AccessNamed(replyLabel)
+		return ok
+	})
+	if err := tt.Click(replyLabel); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "comment editor", func() bool {
+		_, ok := tt.AccessNamed(locales.ActionPostComment())
+		return ok
+	})
+	tt.Advance(time.Second)
+	if err := tt.Focus(locales.CommentInputLabel()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("A test reply")
+	if err := tt.Click(locales.ActionPostComment()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "reply posted and editor closed", func() bool {
+		return len(session.postCommentSnapshot()) == 1 && !d.composer.open.Peek()
+	})
+	waitFor(t, tt, "parent polled for the new reply", func() bool {
+		return api.freshItemCallCount(parent.ID) > 0
+	})
+	if got := api.freshItemCallCount(story.ID); got != 0 {
+		t.Errorf("story refreshed %d times before the read API had the reply", got)
+	}
+	if tt.HasText("My new reply.") {
+		t.Error("the reply appeared before the read API included it")
+	}
+
+	updatedParent := parent
+	updatedParent.Kids = []int{reply.ID}
+	updatedStory := story
+	updatedStory.Descendants++
+	api.addItems(reply, updatedParent, updatedStory)
+	waitFor(t, tt, "reply shown after the read API caught up", func() bool {
+		return tt.HasText("My new reply.")
+	})
+	waitFor(t, tt, "story refreshed after the read API caught up", func() bool {
+		return api.freshItemCallCount(story.ID) > 0 && !d.refreshing.Peek()
+	})
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read outside bindings: %v", u)
 	}
 }
 
@@ -175,7 +249,7 @@ func TestCommentComposerKeepsDraftOnFailure(t *testing.T) {
 	if calls := session.postCommentSnapshot(); len(calls) != 1 {
 		t.Fatalf("PostComment calls = %+v, want one", calls)
 	}
-	if got := api.freshItemCalls[story.ID]; got != 0 {
+	if got := api.freshItemCallCount(story.ID); got != 0 {
 		t.Errorf("failed post refreshed the story %d times", got)
 	}
 
@@ -206,13 +280,25 @@ func TestCommentComposerKeepsDraftOnFailure(t *testing.T) {
 }
 
 func TestStoryTopBarAddsCommentFromStoryPage(t *testing.T) {
-	a, _, story, _ := shellFixture(t)
+	a, api, story, _ := shellFixture(t)
 	session := accountSessionOf(t, a)
 	session.signIn("alice")
 	session.servePostComment(func(_ context.Context, _ []*http.Cookie, parentID, storyID int, text string) error {
 		if parentID != story.ID || storyID != story.ID || text != "Top-level comment" {
 			t.Errorf("PostComment(%d, %d, %q), want story %d", parentID, storyID, text, story.ID)
 		}
+		newComment := hn.Item{
+			ID:     1000,
+			Type:   "comment",
+			Parent: story.ID,
+			By:     "alice",
+			Time:   testNow.Unix(),
+			Text:   "<p>Top-level comment</p>",
+		}
+		updatedStory := story
+		updatedStory.Descendants++
+		updatedStory.Kids = append(slices.Clone(story.Kids), newComment.ID)
+		api.addItems(newComment, updatedStory)
 		return nil
 	})
 
@@ -248,8 +334,8 @@ func TestStoryTopBarAddsCommentFromStoryPage(t *testing.T) {
 	waitFor(t, tt, "top-level comment posted", func() bool {
 		return len(session.postCommentSnapshot()) == 1
 	})
-	waitFor(t, tt, "story refreshed after posting", func() bool {
-		return tt.HasText(locales.StoryRefreshed())
+	waitFor(t, tt, "story refreshed with the new comment", func() bool {
+		return tt.HasText(locales.StoryRefreshedNew(1))
 	})
 }
 

@@ -164,6 +164,15 @@ func (d *storyDetail) applyRefresh(fresh hn.Item, storyErr error, comments []ref
 			failed++
 			continue
 		}
+		if pending, ok := d.pendingEdits[fetched.id]; ok {
+			if fetched.item.Deleted || editTextReady(fetched.item.Text, pending.base, pending.plain) {
+				delete(d.pendingEdits, fetched.id)
+			} else {
+				// The read API still answers with the old text; keep the
+				// local preview the reader just saved.
+				fetched.item.Text = pending.preview
+			}
+		}
 		if wasReady && sameItem(n.item, fetched.item) {
 			// Nothing changed: leave the mounted row and its signals alone.
 			continue

@@ -66,6 +66,16 @@ type storyDetail struct {
 	refreshQuiet       bool
 	refreshQueuedQuiet bool
 
+	// pendingEdits keeps the reader's edit preview on screen until the
+	// read API returns the new text. editGen and voteGen make late
+	// compensation results from an older write harmless.
+	pendingEdits map[int]pendingEdit
+	editGen      int
+	voteGen      int
+
+	// freshRetryDelays overrides the read-compensation backoff in tests.
+	freshRetryDelays []time.Duration
+
 	// newComments is how many comments the last successful refresh found
 	// that were not there before, and newAnchor the first of them in
 	// display order. jumpTo carries an anchor to the list watcher once its
@@ -107,9 +117,11 @@ func newStoryDetail(a *App, tab *feedTab, story hn.Item) *storyDetail {
 		jumpTo:         ui.NewSignal(0),
 		translationRev: ui.NewSignal(0),
 		actions:        newItemActionsModel(a.account.session, story.ID),
+		pendingEdits:   make(map[int]pendingEdit),
 	}
 	d.composer = newCommentComposer(a, d, story.ID)
 	d.deleter = newCommentDeleter(a, d, story.ID)
+	d.actions.onApplied = d.compensateAction
 	return d
 }
 
