@@ -18,6 +18,10 @@ import (
 // without accepting the comment.
 var ErrCommentNotPosted = errors.New("hnweb: comment was not accepted")
 
+// ErrCommentUnavailable reports that Hacker News did not offer a reply
+// form for the item: its comments may be closed or the item may be gone.
+var ErrCommentUnavailable = errors.New("hnweb: reply form unavailable")
+
 // commentForm is the reply form Hacker News rendered for one parent. The
 // fields are kept as the page gave them, so their tokens (including hmac)
 // stay the site's own.
@@ -108,7 +112,7 @@ func (s *Session) commentForm(ctx context.Context, parentID, storyID int) (comme
 			return form, nil
 		}
 	}
-	return commentForm{}, errors.New("hnweb: reply page has no comment form")
+	return commentForm{}, ErrCommentUnavailable
 }
 
 // findCommentForm finds the same-origin POST form whose action is

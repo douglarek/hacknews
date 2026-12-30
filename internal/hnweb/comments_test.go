@@ -179,8 +179,8 @@ func TestPostCommentNeedsMatchingCommentForm(t *testing.T) {
 		}))
 		defer server.Close()
 		session := testClient(t, server).NewSession([]*http.Cookie{testCookie(server)})
-		if err := session.PostComment(t.Context(), 201, 100, "a reply"); err == nil {
-			t.Fatal("PostComment succeeded without a comment form")
+		if err := session.PostComment(t.Context(), 201, 100, "a reply"); !errors.Is(err, ErrCommentUnavailable) {
+			t.Fatalf("PostComment err = %v, want ErrCommentUnavailable", err)
 		}
 		if sawPost {
 			t.Error("PostComment submitted without a comment form")
@@ -198,8 +198,8 @@ func TestPostCommentNeedsMatchingCommentForm(t *testing.T) {
 		}))
 		defer server.Close()
 		session := testClient(t, server).NewSession([]*http.Cookie{testCookie(server)})
-		if err := session.PostComment(t.Context(), 201, 100, "a reply"); err == nil {
-			t.Fatal("PostComment accepted a form for another parent")
+		if err := session.PostComment(t.Context(), 201, 100, "a reply"); !errors.Is(err, ErrCommentUnavailable) {
+			t.Fatalf("PostComment err = %v, want ErrCommentUnavailable", err)
 		}
 		if sawPost {
 			t.Error("PostComment submitted a form for another parent")
@@ -217,8 +217,8 @@ func TestPostCommentNeedsMatchingCommentForm(t *testing.T) {
 		}))
 		defer server.Close()
 		session := testClient(t, server).NewSession([]*http.Cookie{testCookie(server)})
-		if err := session.PostComment(t.Context(), 201, 100, "a reply"); err == nil {
-			t.Fatal("PostComment accepted a form on another origin")
+		if err := session.PostComment(t.Context(), 201, 100, "a reply"); !errors.Is(err, ErrCommentUnavailable) {
+			t.Fatalf("PostComment err = %v, want ErrCommentUnavailable", err)
 		}
 		if sawPost {
 			t.Error("PostComment submitted a form on another origin")

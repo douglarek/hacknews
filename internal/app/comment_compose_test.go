@@ -11,6 +11,7 @@ import (
 	"github.com/douglarek/hacknews/internal/hn"
 	"github.com/douglarek/hacknews/internal/hnweb"
 	"github.com/douglarek/hacknews/internal/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 func composerFixture(t *testing.T) (*App, *fakeAPI, hn.Item, hn.Item) {
@@ -261,6 +262,7 @@ func TestDescribeCommentPostError(t *testing.T) {
 		{name: "signed out", err: fmt.Errorf("post: %w", hnweb.ErrSignedOut), want: locales.ActionSignInRequired()},
 		{name: "rate limited", err: hnweb.ErrRateLimited, want: locales.ActionRateLimited()},
 		{name: "rejected", err: hnweb.ErrCommentNotPosted, want: locales.CommentPostRejected()},
+		{name: "unavailable", err: hnweb.ErrCommentUnavailable, want: locales.CommentUnavailable()},
 		{name: "http", err: &hnweb.HTTPError{Status: 503}, want: locales.FeedErrHTTP(503)},
 		{name: "timeout", err: context.DeadlineExceeded, want: locales.FeedErrTimeout()},
 		{name: "canceled", err: context.Canceled, want: locales.FeedErrCanceled()},
@@ -271,5 +273,61 @@ func TestDescribeCommentPostError(t *testing.T) {
 				t.Errorf("describeCommentPostError(%v) = %q, want %q", tc.err, got, tc.want)
 			}
 		})
+	}
+}
+
+func newStoryPageTester(t *testing.T, d *storyDetail, height float32) *ui.Tester {
+	t.Helper()
+	tt := ui.NewTester(func() {
+		d.app.storyPageWithTopBar(
+			func() string { return locales.StoryWindowDiscussion() },
+			func() { storyTopBarActions(d) },
+			func() { d.app.storyView(d) },
+		)
+	}, 390, height)
+	t.Cleanup(func() {
+		if d.store != nil {
+			d.store.Close()
+		}
+		if d.cancel != nil {
+			d.cancel()
+		}
+	})
+	return tt
+}
+
+func TestClosedStoryHidesCommentControls(t *testing.T) {
+	a, _, story, parent := composerFixture(t)
+	session := accountSessionOf(t, a)
+	session.serveActions(
+		func(_ context.Context, _ []*http.Cookie, itemID int) (map[int]hnweb.ItemActions, error) {
+			if itemID != story.ID {
+				t.Errorf("action state asked for item %d, want %d", itemID, story.ID)
+			}
+			return map[int]hnweb.ItemActions{
+				story.ID:  {ReplyKnown: true},
+				parent.ID: {ReplyKnown: true},
+			}, nil
+		},
+		func(_ context.Context, _ []*http.Cookie, _, _ string) (map[int]hnweb.ItemActions, error) {
+			t.Error("unexpected action on a closed story")
+			return nil, nil
+		},
+	)
+
+	d := newStoryDetailForTest(a, story, 0)
+	tt := newStoryPageTester(t, d, 900)
+	waitFor(t, tt, "closed story and comment", func() bool {
+		return d.actions.loaded.Peek() && tt.HasText("Parent comment.")
+	})
+	waitFor(t, tt, "comment action row", func() bool {
+		_, ok := tt.AccessNamed(locales.ActionFavoriteComment("bob"))
+		return ok
+	})
+	if _, ok := tt.AccessNamed(locales.ActionAddComment()); ok {
+		t.Error("add comment shown for a story Hacker News closed to comments")
+	}
+	if _, ok := tt.AccessNamed(locales.ActionReplyTo("bob")); ok {
+		t.Error("reply shown for a comment Hacker News offers no reply to")
 	}
 }

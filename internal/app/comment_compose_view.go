@@ -137,8 +137,10 @@ func storyTopBarActions(d *storyDetail) {
 	if d == nil {
 		return
 	}
+	reply := d.replyShown(d.story.Peek().ID)
 	ui.Show(func() bool {
-		return !d.focused && d.composer != nil && activitySignedIn(d.app.account.state.Get())
+		return !d.focused && d.composer != nil &&
+			activitySignedIn(d.app.account.state.Get()) && reply()
 	}, func() {
 		label := locales.ActionAddComment()
 		btn := ui.ButtonBase().Label(label).Tooltip(label).Style(iconButtonStyle)

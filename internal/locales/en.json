@@ -186,6 +186,7 @@
   "commentComposeEmpty": "Write something before posting.",
   "commentPostRejected": "Hacker News didn't accept this comment. Check it and try again.",
   "commentPostFailed": "Couldn't post your comment. Your draft is still here; try again.",
+  "commentUnavailable": "Hacker News didn't offer a reply form for this item. It may no longer accept comments.",
   "commentOp": "OP",
   "commentLevel": "Level {level}",
   "@commentLevel": {

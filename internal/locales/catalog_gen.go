@@ -2162,6 +2162,18 @@ func (msgs Messages) CommentPostFailed() string {
 	return Catalog.Format(msgs.locale, "commentPostFailed", nil)
 }
 
+// CommentUnavailable says "Hacker News didn't offer a reply form for this item. It may no longer accept comments."
+// in the language the app shows.
+func CommentUnavailable() string {
+	return Catalog.Say("commentUnavailable", nil)
+}
+
+// CommentUnavailable says "Hacker News didn't offer a reply form for this item. It may no longer accept comments."
+// in the language of msgs.
+func (msgs Messages) CommentUnavailable() string {
+	return Catalog.Format(msgs.locale, "commentUnavailable", nil)
+}
+
 // CommentOp says "OP"
 // in the language the app shows.
 func CommentOp() string {

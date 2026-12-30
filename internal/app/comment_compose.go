@@ -157,6 +157,9 @@ func describeCommentPostError(err error) string {
 	if errors.Is(err, hnweb.ErrCommentNotPosted) {
 		return locales.CommentPostRejected()
 	}
+	if errors.Is(err, hnweb.ErrCommentUnavailable) {
+		return locales.CommentUnavailable()
+	}
 	if httpErr, ok := errors.AsType[*hnweb.HTTPError](err); ok {
 		return locales.FeedErrHTTP(httpErr.Status)
 	}

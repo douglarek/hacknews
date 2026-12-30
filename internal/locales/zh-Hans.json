@@ -177,6 +177,7 @@
   "commentComposeEmpty": "请先输入评论内容。",
   "commentPostRejected": "Hacker News 没有接受这条评论，请检查内容后重试。",
   "commentPostFailed": "评论发布失败，草稿已保留，请重试。",
+  "commentUnavailable": "Hacker News 没有提供这条内容的回复表单，可能已关闭评论。",
   "commentOp": "楼主",
   "commentLevel": "第 {level} 层",
   "commentShowReplies": "显示 {count} 条回复",
