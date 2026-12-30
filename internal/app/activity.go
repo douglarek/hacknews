@@ -149,7 +149,10 @@ func (m *activityModel) LoadMore() {
 // place and tells the reader to pull down again; an expired session
 // still switches the list to its sign-in prompt.
 func (m *activityModel) Refresh() {
-	if m.closed || m.c == nil || m.status.Peek() != activityReady || m.refreshing.Peek() {
+	if m.closed || m.c == nil || m.status.Peek() != activityReady {
+		// PullToRefresh sets refreshing before it calls this; never leave
+		// its indicator spinning when there is nothing to refresh.
+		m.refreshing.Set(false)
 		return
 	}
 	m.loadingMore.Set(false)

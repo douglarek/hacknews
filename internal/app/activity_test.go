@@ -321,6 +321,7 @@ func TestActivityRefreshReplacesRowsAndKeepsThemOnFailure(t *testing.T) {
 	})
 
 	version.Store(2)
+	m.refreshing.Set(true)
 	m.Refresh()
 	select {
 	case <-entered:
@@ -338,6 +339,7 @@ func TestActivityRefreshReplacesRowsAndKeepsThemOnFailure(t *testing.T) {
 	})
 
 	version.Store(3)
+	m.refreshing.Set(true)
 	m.Refresh()
 	waitFor(t, tt, "failed refresh", func() bool {
 		items := m.items.Peek()
@@ -349,6 +351,7 @@ func TestActivityRefreshReplacesRowsAndKeepsThemOnFailure(t *testing.T) {
 	}
 
 	version.Store(4)
+	m.refreshing.Set(true)
 	m.Refresh()
 	waitFor(t, tt, "expired session after refresh", func() bool {
 		return !m.refreshing.Peek() && m.status.Peek() == activityError && m.signedOut.Peek()
@@ -377,6 +380,7 @@ func TestActivityRefreshFromEmptyList(t *testing.T) {
 		return m.status.Peek() == activityReady && len(m.items.Peek()) == 0
 	})
 	version.Store(2)
+	m.refreshing.Set(true)
 	m.Refresh()
 	waitFor(t, tt, "activity page after refresh", func() bool {
 		items := m.items.Peek()
