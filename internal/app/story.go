@@ -287,8 +287,8 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 	}
 	expanded := d.textExpanded
 	// A link post with text has one more icon in its action row. Its icons
-	// are a little tighter so the whole row (and the compact main action)
-	// still fits beside it on a phone.
+	// are a little tighter so the whole row still fits beside the main
+	// action on a phone.
 	iconStyle, iconGap := storyIconButtonStyle, float32(2)
 	if hasText && !textOnButton {
 		iconStyle, iconGap = storyCompactIconButtonStyle, 1
@@ -296,130 +296,125 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 
 	ui.Column().Style(
 		s.Width(s.Fill),
-		s.Padding(0, contentInset, 0, contentInset),
+		s.Background(brandWash),
+		s.Padding(16, contentInset, 18, contentInset),
+		s.Gap(10),
 	).Children(func() {
-		ui.Column().Style(
-			s.Width(s.Fill),
-			s.Background(brandWash),
-			s.Padding(16, 0, 18, 0),
-			s.Gap(10),
-		).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Text(kicker).Style(kickerText)
-				ui.Box().Style(s.Grow(1))
-				if age := relativeAge(story.Time, now, c.Locale()); age != "" {
-					ui.Text(age).Style(metaText, s.NoWrap(true))
-				}
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(kicker).Style(kickerText)
+			ui.Box().Style(s.Grow(1))
+			if age := relativeAge(story.Time, now, c.Locale()); age != "" {
+				ui.Text(age).Style(metaText, s.NoWrap(true))
+			}
+		})
+
+		title := tr.title
+		if title == "" {
+			title = locales.FeedUntitled()
+		}
+		ui.Text(title).Style(largeTitleText)
+		if tr.phase == translationReady {
+			translationNote(
+				translationNoteText(tr.sourceLanguage, tr.showingOriginal),
+				translationNoteAction(tr.showingOriginal),
+				d.storyTranslationAction,
+			)
+		}
+
+		if domain := story.Domain(); domain != "" {
+			ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
+				ui.Icon(iconExternal).Style(s.Width(13), s.Height(13), s.TextColor(brand), s.NoShrink(true))
+				ui.Text(domain).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
+			})
+		}
+
+		ui.Text(storyMetaLine(story, now, c.Locale())).Style(metaText, s.LineHeight(1.4))
+
+		ui.Row().Style(s.Width(s.Fill), s.Gap(iconGap), s.Align(s.Center), s.PaddingTop(2)).Children(func() {
+			if textOnButton {
+				// A text post has no article to read: its main action
+				// opens the post's own text under the header.
+				textToggleAction(expanded)
+			} else {
+				storyPrimaryAction(primaryLabel, iconExternal, func() {
+					// A story submitted with a link to another Hacker News
+					// item opens that discussion here. Self posts keep
+					// View on HN going to the web page.
+					if story.URL != "" {
+						if path, ok := inAppLink(story.URL); ok {
+							d.app.router.Push(path)
+							return
+						}
+					}
+					d.app.openExternal(c, target, source())
+				})
+			}
+			ui.Show(d.voteShown(story.ID, story.By), func() {
+				d.storyVoteButton(story, c, iconStyle)
+			})
+			ui.Show(d.favoriteShown(story.ID), func() {
+				d.storyFavoriteButton(story, c, iconStyle)
 			})
 
-			title := tr.title
-			if title == "" {
-				title = locales.FeedUntitled()
+			if hasText && !textOnButton {
+				// A link post that also carries text keeps its article as
+				// the main action; the text has an icon of its own in the
+				// same row, so the header keeps its height.
+				textToggleIcon(expanded, iconStyle)
 			}
-			ui.Text(title).Style(largeTitleText)
-			if tr.phase == translationReady {
-				translationNote(
-					translationNoteText(tr.sourceLanguage, tr.showingOriginal),
-					translationNoteAction(tr.showingOriginal),
+
+			if tr.canTranslate {
+				translationButton(
+					iconStyle,
+					tr.phase,
+					tr.showingOriginal,
+					locales.TranslationStoryAction(),
 					d.storyTranslationAction,
 				)
 			}
 
-			if domain := story.Domain(); domain != "" {
-				ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
-					ui.Icon(iconExternal).Style(s.Width(13), s.Height(13), s.TextColor(brand), s.NoShrink(true))
-					ui.Text(domain).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
-				})
-			}
-
-			ui.Text(storyMetaLine(story, now, c.Locale())).Style(metaText, s.LineHeight(1.4))
-
-			ui.Row().Style(s.Width(s.Fill), s.Gap(iconGap), s.Align(s.Center), s.PaddingTop(2)).Children(func() {
-				if textOnButton {
-					// A text post has no article to read: its main action
-					// opens the post's own text under the header.
-					textToggleAction(expanded)
-				} else {
-					storyPrimaryAction(primaryLabel, iconExternal, func() {
-						// A story submitted with a link to another Hacker News
-						// item opens that discussion here. Self posts keep
-						// View on HN going to the web page.
-						if story.URL != "" {
-							if path, ok := inAppLink(story.URL); ok {
-								d.app.router.Push(path)
-								return
-							}
-						}
-						d.app.openExternal(c, target, source())
-					})
+			share := iconAction(iconShare, locales.ActionShareStory(), func() {
+				if err := d.app.share(d.app.win, mygo.ShareOptions{URL: target, Title: story.Title}); err != nil {
+					c.Toast(locales.StoryShareUnavailable())
 				}
-				ui.Show(d.voteShown(story.ID, story.By), func() {
-					d.storyVoteButton(story, c, iconStyle)
+			})
+			share.Style(iconStyle)
+
+			more := iconAction(iconDotsVertical, locales.ActionMoreStory(), nil)
+			more.Style(iconStyle)
+			more.Menu(func(m *ui.Menu) {
+				m.Item(locales.ActionOpenOnHN()).OnClick(func() {
+					d.app.openExternal(c, story.HackerNewsURL(), source())
 				})
-				ui.Show(d.favoriteShown(story.ID), func() {
-					d.storyFavoriteButton(story, c, iconStyle)
+				m.Item(locales.ActionCopyLink()).OnClick(func() {
+					c.WriteClipboard(target)
+					c.Toast(locales.ActionLinkCopied())
 				})
-
-				if hasText && !textOnButton {
-					// A link post that also carries text keeps its article as
-					// the main action; the text has an icon of its own in the
-					// same row, so the header keeps its height.
-					textToggleIcon(expanded, iconStyle)
-				}
-
-				if tr.canTranslate {
-					translationButton(
-						iconStyle,
-						tr.phase,
-						tr.showingOriginal,
-						locales.TranslationStoryAction(),
-						d.storyTranslationAction,
-					)
-				}
-
-				share := iconAction(iconShare, locales.ActionShareStory(), func() {
-					if err := d.app.share(d.app.win, mygo.ShareOptions{URL: target, Title: story.Title}); err != nil {
-						c.Toast(locales.StoryShareUnavailable())
-					}
-				})
-				share.Style(iconStyle)
-
-				more := iconAction(iconDotsVertical, locales.ActionMoreStory(), nil)
-				more.Style(iconStyle)
-				more.Menu(func(m *ui.Menu) {
-					m.Item(locales.ActionOpenOnHN()).OnClick(func() {
-						d.app.openExternal(c, story.HackerNewsURL(), source())
-					})
-					m.Item(locales.ActionCopyLink()).OnClick(func() {
-						c.WriteClipboard(target)
-						c.Toast(locales.ActionLinkCopied())
-					})
-					m.Item(locales.ActionCopyHNLink()).OnClick(func() {
-						c.WriteClipboard(story.HackerNewsURL())
-						c.Toast(locales.ActionLinkCopied())
-					})
+				m.Item(locales.ActionCopyHNLink()).OnClick(func() {
+					c.WriteClipboard(story.HackerNewsURL())
+					c.Toast(locales.ActionLinkCopied())
 				})
 			})
-
-			if hasText {
-				// The body stays folded until asked for: everything below the
-				// action row waits for the reader, so a story header is the
-				// same height whatever its text.
-				ui.Show(expanded, func() {
-					body := ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
-					body.Children(func() {
-						renderBlocks(tr.blocks, func(raw string) {
-							d.app.openExternal(c, raw, source())
-						})
-					})
-					body.Selectable()
-				})
-			}
-
-			if tr.phase == translationFailed {
-				translationFailureRow(d.storyTranslationAction)
-			}
 		})
+
+		if hasText {
+			// The body stays folded until asked for: everything below the
+			// action row waits for the reader, so a story header is the
+			// same height whatever its text.
+			ui.Show(expanded, func() {
+				body := ui.Column().Style(s.Width(s.Fill), s.Gap(8), bodyText)
+				body.Children(func() {
+					renderBlocks(tr.blocks, func(raw string) {
+						d.app.openExternal(c, raw, source())
+					})
+				})
+				body.Selectable()
+			})
+		}
+
+		if tr.phase == translationFailed {
+			translationFailureRow(d.storyTranslationAction)
+		}
 	})
 }
 

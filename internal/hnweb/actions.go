@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 
@@ -190,8 +189,6 @@ func (s *Session) getPage(ctx context.Context, target, referer string) ([]byte, 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return nil, nil, &HTTPError{URL: target, Status: resp.StatusCode}
 	}
-	fmt.Fprintf(os.Stderr, "HNACT getPage target=%s referer=%s final=%s status=%d bytes=%d cookies=%d\n",
-		target, referer, finalURL, resp.StatusCode, len(body), len(s.cookies))
 	if isLoginPageBody(body) {
 		return nil, nil, ErrSignedOut
 	}
@@ -281,13 +278,15 @@ func parseFavoriteLink(anchor *html.Node, u *url.URL, states map[int]ItemActions
 	if how == "" {
 		how = strings.ToLower(u.Query().Get("dir"))
 	}
+	un := strings.ToLower(u.Query().Get("un"))
 	text := strings.ToLower(strings.TrimSpace(nodeText(anchor)))
 	anchorID := strings.ToLower(attrValue(anchor, "id"))
 	// Hacker News writes the reverse link as "un-favorite" in some places.
 	// Compare the words without separators so both spellings count.
 	compactText := strings.NewReplacer("-", "", " ", "", "_", "").Replace(text)
 	compactID := strings.NewReplacer("-", "", " ", "", "_", "").Replace(anchorID)
-	unfavorite := strings.HasPrefix(how, "un") ||
+	unfavorite := un == "t" || un == "1" || un == "true" ||
+		strings.HasPrefix(how, "un") ||
 		strings.Contains(compactID, "unfave") ||
 		strings.Contains(compactText, "unfavorite")
 	if unfavorite {
