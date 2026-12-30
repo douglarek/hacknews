@@ -49,6 +49,26 @@ const activityThreadsPage = `<!doctype html><html><body>` + activityPagetop + `
 <tr class="morespace"></tr><tr><td><table><tr><td class="title"><a href="threads?id=alice&amp;next=190" class="morelink" rel="next">More</a></td></tr></table></td></tr>
 </table></body></html>`
 
+// HN's favorites and upvoted comment lists do not put comtr on their
+// comment rows, unlike /threads. This mirrors the real page shape.
+const activityFavoriteCommentsPage = `<!doctype html><html><body>` + activityPagetop + `
+<table>
+<tr class="athing" id="211">
+  <td class="ind"></td>
+  <td valign="top" class="votelinks"><center><a id='up_211' href='vote?id=211&amp;how=up&amp;goto=favorites%3Fid%3Dalice%26comments%3Dt%23211'><div class='votearrow' title='upvote'></div></a></center></td>
+  <td class="default">
+    <div><span class="comhead"><a href="user?id=bob">bob</a> <span class="age" title="2026-12-29T21:00:00"><a href="item?id=211">1 hour ago</a></span><span class="navs"> | <a href="item?id=100">parent</a> | <a href="item?id=100#211">context</a><span class="onstory"> | on: <a href="item?id=100" title="The story">The story</a></span></span></span></div>
+    <div class="comment"><div class="commtext c00">A favorite comment by bob</div></div>
+  </td>
+</tr>
+<tr class="athing" id="212">
+  <td class="default">
+    <div><span class="comhead"><a href="user?id=carol">carol</a> <span class="age" title="2026-12-29T21:05:00"><a href="item?id=212">1 hour ago</a></span><span class="onstory"> | on: <a href="item?id=101" title="Another story">Another story</a></span></span></div>
+    <div class="comment"><div class="commtext c00">A favorite comment by carol</div></div>
+  </td>
+</tr>
+</table></body></html>`
+
 const activityLoginPage = `<!doctype html><html><body>Please log in.<br><br>
 <b>Login</b><br><br><form method="post"><input type="hidden" name="switch" value="existing">
 <table><tr><td>username:</td><td><input type="text" name="acct" size="20"></td></tr>
@@ -157,7 +177,7 @@ func TestActivityFavoritesCommentsKeepsOtherAuthors(t *testing.T) {
 	var gotPath, gotQuery string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
-		_, _ = w.Write([]byte(activityThreadsPage))
+		_, _ = w.Write([]byte(activityFavoriteCommentsPage))
 	}))
 	defer server.Close()
 
@@ -169,11 +189,40 @@ func TestActivityFavoritesCommentsKeepsOtherAuthors(t *testing.T) {
 	if gotPath != "/favorites" || gotQuery != "comments=t&id=alice" {
 		t.Errorf("request = %q?%q, want /favorites?comments=t&id=alice", gotPath, gotQuery)
 	}
-	if len(page.Items) != 3 {
-		t.Fatalf("got %d comments, want all 3: %+v", len(page.Items), page.Items)
+	if len(page.Items) != 2 {
+		t.Fatalf("got %d comments, want both comments on rows without a comtr class: %+v", len(page.Items), page.Items)
 	}
-	if page.Items[1].By != "bob" {
-		t.Errorf("second comment = %+v, want bob's", page.Items[1])
+	if first := page.Items[0]; first.ID != 211 || !first.Comment || first.By != "bob" ||
+		first.StoryID != 100 || first.StoryTitle != "The story" {
+		t.Errorf("first comment = %+v, want bob's favorite comment", first)
+	}
+	if second := page.Items[1]; second.ID != 212 || !second.Comment || second.By != "carol" ||
+		second.StoryID != 101 || second.StoryTitle != "Another story" {
+		t.Errorf("second comment = %+v, want carol's favorite comment", second)
+	}
+}
+
+func TestActivityUpvotedCommentsParseWithoutComtr(t *testing.T) {
+	var gotPath, gotQuery string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
+		_, _ = w.Write([]byte(activityFavoriteCommentsPage))
+	}))
+	defer server.Close()
+
+	page, err := testClient(t, server).NewSession([]*http.Cookie{testCookie(server)}).
+		Activity(t.Context(), "alice", ActivityRequest{Kind: ActivityUpvoted, Comments: true})
+	if err != nil {
+		t.Fatalf("Activity: %v", err)
+	}
+	if gotPath != "/upvoted" || gotQuery != "comments=t&id=alice" {
+		t.Errorf("request = %q?%q, want /upvoted?comments=t&id=alice", gotPath, gotQuery)
+	}
+	if len(page.Items) != 2 {
+		t.Fatalf("got %d upvoted comments, want 2: %+v", len(page.Items), page.Items)
+	}
+	if page.Items[0].By != "bob" || page.Items[1].By != "carol" {
+		t.Errorf("upvoted comments = %+v", page.Items)
 	}
 }
 

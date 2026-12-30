@@ -193,10 +193,10 @@ func parseActivity(pageURL *url.URL, body []byte, username string, kind Activity
 		if n.Type != html.ElementNode || n.Data != "tr" || !hasClass(n, "athing") {
 			return
 		}
-		if hasClass(n, "comtr") {
-			if !wantComments {
-				return
-			}
+		if wantComments {
+			// HN adds comtr on /threads, but its favorites and upvoted
+			// comment lists use a plain athing row. The comment parser
+			// identifies them by their comhead and commtext.
 			item, ok := parseActivityComment(pageURL, n)
 			if !ok {
 				return
@@ -207,7 +207,7 @@ func parseActivity(pageURL *url.URL, body []byte, username string, kind Activity
 			items = append(items, item)
 			return
 		}
-		if wantComments {
+		if hasClass(n, "comtr") {
 			return
 		}
 		if item, ok := parseActivityStory(pageURL, n); ok {
