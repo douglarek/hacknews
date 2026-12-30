@@ -83,8 +83,10 @@ func waitAccessNamed(t *testing.T, tt *ui.Tester, name string) {
 
 func TestStoryVoteAndFavoriteToggle(t *testing.T) {
 	a, session, story, _ := actionsFixture(t)
+	api := a.api.(*fakeAPI)
 	session.signIn("alice")
 	var mu sync.Mutex
+	score := story.Score
 	current := map[int]hnweb.ItemActions{
 		500: {
 			VoteUn:        storyVoteUnLink,
@@ -111,8 +113,10 @@ func TestStoryVoteAndFavoriteToggle(t *testing.T) {
 			switch link {
 			case storyVoteUnLink:
 				state.VoteUn, state.VoteUp = "", storyVoteUpLink
+				score--
 			case storyVoteUpLink:
 				state.VoteUp, state.VoteUn = "", storyVoteUnLink
+				score++
 			case storyUnfavLink:
 				state.Unfavorite, state.Favorite = "", storyFavLink
 			case storyFavLink:
@@ -121,6 +125,9 @@ func TestStoryVoteAndFavoriteToggle(t *testing.T) {
 				t.Errorf("unexpected action link %q", link)
 			}
 			current[500] = state
+			updatedStory := story
+			updatedStory.Score = score
+			api.addItems(updatedStory)
 			return map[int]hnweb.ItemActions{500: state}, nil
 		},
 	)
@@ -137,10 +144,16 @@ func TestStoryVoteAndFavoriteToggle(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitAccessNamed(t, tt, locales.ActionUpvoteStory())
+	waitFor(t, tt, "story score after unvoting", func() bool {
+		return tt.HasText(locales.FeedPoints(story.Score - 1))
+	})
 	if err := tt.Click(locales.ActionUpvoteStory()); err != nil {
 		t.Fatal(err)
 	}
 	waitAccessNamed(t, tt, locales.ActionUnvoteStory())
+	waitFor(t, tt, "story score after upvoting", func() bool {
+		return tt.HasText(locales.FeedPoints(story.Score))
+	})
 	if err := tt.Click(locales.ActionUnfavoriteStory()); err != nil {
 		t.Fatal(err)
 	}
@@ -488,7 +501,13 @@ func TestStoryVoteNotAppliedShowsSpecificToast(t *testing.T) {
 func TestItemActionsMergeKeepsReplyAvailability(t *testing.T) {
 	m := newItemActionsModel(newFakeAccountSession(), 100)
 	m.merge(map[int]hnweb.ItemActions{
-		201: {Reply: true, ReplyKnown: true, VoteUp: storyVoteUpLink},
+		201: {
+			Reply:      true,
+			ReplyKnown: true,
+			Edit:       "/edit?id=201",
+			Delete:     "/delete-confirm?id=201&goto=item%3Fid%3D100",
+			VoteUp:     storyVoteUpLink,
+		},
 		202: {ReplyKnown: true},
 	}, true)
 	m.merge(map[int]hnweb.ItemActions{
@@ -496,13 +515,17 @@ func TestItemActionsMergeKeepsReplyAvailability(t *testing.T) {
 		203: {FavoriteKnown: true, Favorite: "/fave?id=203"},
 	}, false)
 	states := m.states.Peek()
-	if got := states[201]; !got.Reply || !got.ReplyKnown || got.Favorite != "/fave?id=201" {
-		t.Errorf("comment 201 after lazy merge = %+v, want the reply state kept and favorite added", got)
+	if got := states[201]; !got.Reply || !got.ReplyKnown || got.Favorite != "/fave?id=201" ||
+		got.Edit != "/edit?id=201" || got.Delete != "/delete-confirm?id=201&goto=item%3Fid%3D100" {
+		t.Errorf("comment 201 after lazy merge = %+v, want the reply and manage state kept and favorite added", got)
 	}
 	if got := states[203]; got.ReplyKnown || got.Reply || got.Favorite != "/fave?id=203" {
 		t.Errorf("comment 203 after lazy merge = %+v, want no reply claim", got)
 	}
 	if got := states[202]; !got.ReplyKnown || got.Reply {
 		t.Errorf("comment 202 = %+v, want replies closed", got)
+	}
+	if got := states[202]; got.Edit != "" || got.Delete != "" {
+		t.Errorf("comment 202 manage links = edit %q delete %q, want none", got.Edit, got.Delete)
 	}
 }

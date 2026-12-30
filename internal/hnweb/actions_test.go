@@ -91,7 +91,7 @@ const replyActionsPage = `<!doctype html><html><body>` + activityPagetop + `
   <td class="title"><span class="titleline"><a href="https://example.com/story">A story</a></span></td>
 </tr>
 <tr class="athing comtr" id="201"><td><table><tr><td class="default">
-  <div><span class="comhead"><a href="user?id=bob">bob</a> <span class="navs">| <a href="reply?id=201&amp;goto=item%3Fid%3D100%23201">reply</a></span></span></div>
+  <div><span class="comhead"><a href="user?id=bob">bob</a> <span class="navs">| <a href="reply?id=201&amp;goto=item%3Fid%3D100%23201">reply</a> | <a href="edit?id=201">edit</a> | <a href="delete-confirm?id=201&amp;goto=item%3Fid%3D100">delete</a></span></span></div>
 </td></tr></table></td></tr>
 <tr class="athing comtr" id="202"><td><table><tr><td class="default">
   <div><span class="comhead"><a href="user?id=carol">carol</a></span></div>
@@ -135,8 +135,15 @@ func TestItemActionStatesReadsReplyAvailability(t *testing.T) {
 		if comment := states[201]; !comment.ReplyKnown || !comment.Reply {
 			t.Errorf("comment 201 reply state = %+v, want a reply link", comment)
 		}
+		if comment := states[201]; comment.Edit != "/edit?id=201" ||
+			comment.Delete != "/delete-confirm?id=201&goto=item%3Fid%3D100" {
+			t.Errorf("comment 201 manage links = edit %q delete %q", comment.Edit, comment.Delete)
+		}
 		if comment := states[202]; !comment.ReplyKnown || comment.Reply {
 			t.Errorf("comment 202 reply state = %+v, want no reply link", comment)
+		}
+		if comment := states[202]; comment.Edit != "" || comment.Delete != "" {
+			t.Errorf("comment 202 manage links = edit %q delete %q, want none", comment.Edit, comment.Delete)
 		}
 	})
 	t.Run("closed", func(t *testing.T) {

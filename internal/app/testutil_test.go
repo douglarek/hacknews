@@ -129,6 +129,12 @@ func (f *fakeAPI) addItems(items ...hn.Item) {
 	}
 }
 
+func (f *fakeAPI) freshItemCallCount(id int) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.freshItemCalls[id]
+}
+
 func newTestApp(api API) *App {
 	a := newApp(api, newFakeAccountSession())
 	// Tests do not have a real window to share from.
@@ -159,6 +165,13 @@ type fakeAccountSession struct {
 
 	postCommentFunc  func(ctx context.Context, cookies []*http.Cookie, parentID, storyID int, text string) error
 	postCommentCalls []fakeCommentCall
+
+	commentEditTextFunc  func(ctx context.Context, cookies []*http.Cookie, commentID int) (string, error)
+	commentEditTextCalls []int
+	editCommentFunc      func(ctx context.Context, cookies []*http.Cookie, commentID int, text string) error
+	editCommentCalls     []fakeEditCommentCall
+	deleteCommentFunc    func(ctx context.Context, cookies []*http.Cookie, commentID, storyID int) error
+	deleteCommentCalls   []fakeDeleteCommentCall
 }
 
 type fakeActionCall struct {
@@ -172,6 +185,18 @@ type fakeCommentCall struct {
 	StoryID  int
 	Text     string
 	Cookies  int
+}
+
+type fakeEditCommentCall struct {
+	CommentID int
+	Text      string
+	Cookies   int
+}
+
+type fakeDeleteCommentCall struct {
+	CommentID int
+	StoryID   int
+	Cookies   int
 }
 
 func newFakeAccountSession() *fakeAccountSession {
@@ -303,6 +328,71 @@ func (f *fakeAccountSession) postCommentSnapshot() []fakeCommentCall {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.postCommentCalls)
+}
+
+func (f *fakeAccountSession) CommentEditText(ctx context.Context, cookies []*http.Cookie, commentID int) (string, error) {
+	f.mu.Lock()
+	f.commentEditTextCalls = append(f.commentEditTextCalls, commentID)
+	fn := f.commentEditTextFunc
+	f.mu.Unlock()
+	if fn == nil {
+		return "", hnweb.ErrSignedOut
+	}
+	return fn(ctx, cookies, commentID)
+}
+
+func (f *fakeAccountSession) serveCommentEditText(fn func(ctx context.Context, cookies []*http.Cookie, commentID int) (string, error)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.commentEditTextFunc = fn
+}
+
+func (f *fakeAccountSession) EditComment(ctx context.Context, cookies []*http.Cookie, commentID int, text string) error {
+	f.mu.Lock()
+	f.editCommentCalls = append(f.editCommentCalls, fakeEditCommentCall{
+		CommentID: commentID,
+		Text:      text,
+		Cookies:   len(cookies),
+	})
+	fn := f.editCommentFunc
+	f.mu.Unlock()
+	if fn == nil {
+		return hnweb.ErrSignedOut
+	}
+	return fn(ctx, cookies, commentID, text)
+}
+
+func (f *fakeAccountSession) serveEditComment(fn func(ctx context.Context, cookies []*http.Cookie, commentID int, text string) error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.editCommentFunc = fn
+}
+
+func (f *fakeAccountSession) DeleteComment(ctx context.Context, cookies []*http.Cookie, commentID, storyID int) error {
+	f.mu.Lock()
+	f.deleteCommentCalls = append(f.deleteCommentCalls, fakeDeleteCommentCall{
+		CommentID: commentID,
+		StoryID:   storyID,
+		Cookies:   len(cookies),
+	})
+	fn := f.deleteCommentFunc
+	f.mu.Unlock()
+	if fn == nil {
+		return hnweb.ErrSignedOut
+	}
+	return fn(ctx, cookies, commentID, storyID)
+}
+
+func (f *fakeAccountSession) serveDeleteComment(fn func(ctx context.Context, cookies []*http.Cookie, commentID, storyID int) error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deleteCommentFunc = fn
+}
+
+func (f *fakeAccountSession) commentManageSnapshot() (textCalls []int, editCalls []fakeEditCommentCall, deleteCalls []fakeDeleteCommentCall) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.commentEditTextCalls), slices.Clone(f.editCommentCalls), slices.Clone(f.deleteCommentCalls)
 }
 
 func (f *fakeAccountSession) signIn(username string) {

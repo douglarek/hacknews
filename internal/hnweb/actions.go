@@ -36,6 +36,11 @@ type ItemActions struct {
 	// comment form is present.
 	Reply      bool
 	ReplyKnown bool
+	// Edit and Delete are the edit and delete-confirm links Hacker News
+	// rendered for an item the session may change. They are empty when
+	// the page offers neither.
+	Edit   string
+	Delete string
 }
 
 // Voted reports whether the page shows an unvote link, which Hacker News
@@ -253,6 +258,18 @@ func parseItemActions(pageURL *url.URL, body []byte) (map[int]ItemActions, bool,
 				entry := states[id]
 				entry.Reply = true
 				entry.ReplyKnown = true
+				states[id] = entry
+			}
+		case "/edit":
+			if id, ok := actionItemID(u); ok {
+				entry := states[id]
+				entry.Edit = u.RequestURI()
+				states[id] = entry
+			}
+		case "/delete-confirm":
+			if id, ok := actionItemID(u); ok {
+				entry := states[id]
+				entry.Delete = u.RequestURI()
 				states[id] = entry
 			}
 		}

@@ -81,6 +81,36 @@ func (d *storyDetail) replyShown(itemID int) func() bool {
 	}
 }
 
+// editShown and deleteShown offer the controls only for the reader's own
+// comments when HN's story page rendered the corresponding links. Until
+// that page is read, an own comment keeps them available; HN will explain
+// a refusal if its permission changed.
+func (d *storyDetail) editShown(itemID int, author string) func() bool {
+	return func() bool {
+		state := d.app.account.state.Get()
+		if !activitySignedIn(state) || author == "" || author != state.username {
+			return false
+		}
+		if actions, ok := d.actions.states.Get()[itemID]; ok {
+			return actions.Edit != ""
+		}
+		return true
+	}
+}
+
+func (d *storyDetail) deleteShown(itemID int, author string) func() bool {
+	return func() bool {
+		state := d.app.account.state.Get()
+		if !activitySignedIn(state) || author == "" || author != state.username {
+			return false
+		}
+		if actions, ok := d.actions.states.Get()[itemID]; ok {
+			return actions.Delete != ""
+		}
+		return true
+	}
+}
+
 func (d *storyDetail) storyVoteButton(story hn.Item, c *ui.Context, style s.Attr) ui.Element {
 	voted := func() bool { return d.actions.states.Get()[story.ID].Voted() }
 	pending := func() bool { return d.actions.pendingFor(story.ID, itemActionVote) }
@@ -153,6 +183,17 @@ func (d *storyDetail) storyFavoriteButton(story hn.Item, c *ui.Context, style s.
 // body, where Hacker News puts its reply link, so the comment header keeps
 // its existing set of icons.
 func (d *storyDetail) commentActionRow(n *commentNode) {
+	if n.local {
+		ui.Row().Style(commentActionRowStyle).Children(func() {
+			ui.Spinner().Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.TextMuted))
+			ui.Text(locales.CommentSyncing()).Style(
+				s.FontSize(12.5),
+				s.FontWeight(s.Medium),
+				s.TextColor(s.Palette.TextMuted),
+			)
+		})
+		return
+	}
 	c := ui.Current()
 	ui.Show(func() bool {
 		return activitySignedIn(d.app.account.state.Get()) &&
@@ -164,6 +205,12 @@ func (d *storyDetail) commentActionRow(n *commentNode) {
 			})
 			ui.Show(d.favoriteShown(n.id), func() {
 				d.commentFavoriteButton(n, c)
+			})
+			ui.Show(d.editShown(n.id, n.item.By), func() {
+				d.commentEditButton(n, c)
+			})
+			ui.Show(d.deleteShown(n.id, n.item.By), func() {
+				d.commentDeleteButton(n)
 			})
 			ui.Show(d.replyShown(n.id), func() {
 				d.commentReplyButton(n)

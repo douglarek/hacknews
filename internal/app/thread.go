@@ -61,6 +61,10 @@ type commentNode struct {
 	// rebuilds its author line, body and reply count.
 	rev *ui.Signal[int]
 
+	// local marks a comment shown optimistically before the read API
+	// returns it. Its actions and menu wait for the real comment.
+	local bool
+
 	shown   int
 	loading bool
 }
@@ -162,6 +166,13 @@ func (s *threadStore) flatten() []threadRow {
 }
 
 func (s *threadStore) emit(n *commentNode, rows *[]threadRow) {
+	// Hacker News hides a deleted comment that has no replies, while a
+	// deleted comment with replies stays as the "[deleted]" placeholder
+	// that keeps its branch together. The read API can keep deleted leaf
+	// ids in the parent's kids for a while, so filter here as well.
+	if n.status.Peek() == commentReady && n.item.Deleted && len(n.item.Kids) == 0 {
+		return
+	}
 	*rows = append(*rows, threadRow{
 		Key:   "comment:" + strconv.Itoa(n.id),
 		Kind:  threadRowComment,
@@ -307,7 +318,7 @@ func (s *threadStore) refreshable() []int {
 			continue
 		}
 		n, ok := s.nodes[row.ID]
-		if !ok || n.status.Peek() == commentLoading {
+		if !ok || n.local || n.status.Peek() == commentLoading {
 			continue
 		}
 		seen[row.ID] = true

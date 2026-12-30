@@ -181,7 +181,7 @@ func (a *App) accountLinkSetting(c *ui.Context) {
 			return
 		}
 		if err := a.saveLinkMode(mode); err != nil {
-			c.Toast(locales.SettingsSaveFailed())
+			appToast(c, toastKindError, locales.SettingsSaveFailed())
 		}
 	})
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {

@@ -48,6 +48,10 @@ type itemActionsModel struct {
 	username string
 	gen      int
 	loading  bool
+
+	// onApplied tells the story page that the item page confirmed a write.
+	// Its read-API data may still need refreshing.
+	onApplied func(c *ui.Context, itemID int, kind itemActionKind, desired bool)
 }
 
 func newItemActionsModel(session accountSession, pageID int) *itemActionsModel {
@@ -112,7 +116,7 @@ func (m *itemActionsModel) fetchStates(c *ui.Context, gen, pageID int) {
 	}()
 }
 
-func (m *itemActionsModel) merge(states map[int]hnweb.ItemActions, withReplies bool) {
+func (m *itemActionsModel) merge(states map[int]hnweb.ItemActions, withThreadInfo bool) {
 	if len(states) == 0 {
 		return
 	}
@@ -123,13 +127,19 @@ func (m *itemActionsModel) merge(states map[int]hnweb.ItemActions, withReplies b
 	}
 	changed := false
 	for id, state := range states {
-		if !withReplies {
+		if !withThreadInfo {
 			// Only the story's own discussion page carries the reply forms
-			// and links for its comments. A lazy comment page or an action
+			// and comment management links. A lazy comment page or an action
 			// answer must not erase what that page said.
 			if old, ok := next[id]; ok {
 				state.Reply = old.Reply
 				state.ReplyKnown = old.ReplyKnown
+				if state.Edit == "" {
+					state.Edit = old.Edit
+				}
+				if state.Delete == "" {
+					state.Delete = old.Delete
+				}
 			} else {
 				state.Reply = false
 				state.ReplyKnown = false
@@ -282,6 +292,9 @@ func (m *itemActionsModel) perform(c *ui.Context, cookies []*http.Cookie, itemID
 				return
 			}
 			m.clearPending(key)
+			if m.onApplied != nil {
+				m.onApplied(c, itemID, kind, desired)
+			}
 		})
 	}()
 }
@@ -317,5 +330,5 @@ func (m *itemActionsModel) toastError(c *ui.Context, kind itemActionKind, err er
 	default:
 		message = locales.ActionFavoriteFailed()
 	}
-	c.Toast(message)
+	appToast(c, writeErrorToastKind(err), message)
 }

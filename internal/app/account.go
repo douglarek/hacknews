@@ -26,6 +26,9 @@ type accountSession interface {
 	ItemActionStates(ctx context.Context, cookies []*http.Cookie, itemID int) (map[int]hnweb.ItemActions, error)
 	PerformAction(ctx context.Context, cookies []*http.Cookie, link, referer string) (map[int]hnweb.ItemActions, error)
 	PostComment(ctx context.Context, cookies []*http.Cookie, parentID, storyID int, text string) error
+	CommentEditText(ctx context.Context, cookies []*http.Cookie, commentID int) (string, error)
+	EditComment(ctx context.Context, cookies []*http.Cookie, commentID int, text string) error
+	DeleteComment(ctx context.Context, cookies []*http.Cookie, commentID, storyID int) error
 	Clear() error
 }
 
@@ -76,6 +79,18 @@ func (s webSession) PerformAction(ctx context.Context, cookies []*http.Cookie, l
 
 func (s webSession) PostComment(ctx context.Context, cookies []*http.Cookie, parentID, storyID int, text string) error {
 	return s.client.NewSession(cookies).PostComment(ctx, parentID, storyID, text)
+}
+
+func (s webSession) CommentEditText(ctx context.Context, cookies []*http.Cookie, commentID int) (string, error) {
+	return s.client.NewSession(cookies).CommentEditText(ctx, commentID)
+}
+
+func (s webSession) EditComment(ctx context.Context, cookies []*http.Cookie, commentID int, text string) error {
+	return s.client.NewSession(cookies).EditComment(ctx, commentID, text)
+}
+
+func (s webSession) DeleteComment(ctx context.Context, cookies []*http.Cookie, commentID, storyID int) error {
+	return s.client.NewSession(cookies).DeleteComment(ctx, commentID, storyID)
 }
 
 func (s webSession) Clear() error {
