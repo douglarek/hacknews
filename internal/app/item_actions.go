@@ -106,13 +106,13 @@ func (m *itemActionsModel) fetchStates(c *ui.Context, gen, pageID int) {
 			if err != nil {
 				return
 			}
-			m.merge(states)
+			m.merge(states, pageID == m.pageID)
 			m.loaded.Set(true)
 		})
 	}()
 }
 
-func (m *itemActionsModel) merge(states map[int]hnweb.ItemActions) {
+func (m *itemActionsModel) merge(states map[int]hnweb.ItemActions, withReplies bool) {
 	if len(states) == 0 {
 		return
 	}
@@ -123,6 +123,18 @@ func (m *itemActionsModel) merge(states map[int]hnweb.ItemActions) {
 	}
 	changed := false
 	for id, state := range states {
+		if !withReplies {
+			// Only the story's own discussion page carries the reply forms
+			// and links for its comments. A lazy comment page or an action
+			// answer must not erase what that page said.
+			if old, ok := next[id]; ok {
+				state.Reply = old.Reply
+				state.ReplyKnown = old.ReplyKnown
+			} else {
+				state.Reply = false
+				state.ReplyKnown = false
+			}
+		}
 		if old, ok := next[id]; !ok || old != state {
 			next[id] = state
 			changed = true
@@ -204,7 +216,7 @@ func (m *itemActionsModel) act(c *ui.Context, itemID int, kind itemActionKind) {
 				m.toastError(c, kind, err)
 				return
 			}
-			m.merge(fetched)
+			m.merge(fetched, false)
 			state := m.states.Peek()[itemID]
 			switch kind {
 			case itemActionVote:
@@ -261,8 +273,8 @@ func (m *itemActionsModel) perform(c *ui.Context, cookies []*http.Cookie, itemID
 				m.toastError(c, kind, err)
 				return
 			}
-			m.merge(updated)
-			m.merge(fetched)
+			m.merge(updated, false)
+			m.merge(fetched, false)
 			state := m.states.Peek()[itemID]
 			if !actionStateReached(kind, state, desired) {
 				m.clearPending(key)

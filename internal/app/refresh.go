@@ -48,6 +48,19 @@ func (d *storyDetail) refresh() {
 	}()
 }
 
+// refreshAfterPost refreshes the thread after the reader posts a comment.
+// If a refresh is already in flight, the post's refresh waits for it.
+func (d *storyDetail) refreshAfterPost() {
+	if d.store == nil || d.store.closed {
+		return
+	}
+	if d.fetching {
+		d.refreshQueued = true
+		return
+	}
+	d.refresh()
+}
+
 // fetchFreshComments reads the given comments through the fresh endpoint,
 // with a bounded number of requests in flight. Answers keep their input
 // order; one failure does not stop the rest.
@@ -83,8 +96,13 @@ func (d *storyDetail) applyRefresh(fresh hn.Item, storyErr error, comments []ref
 	s := d.store
 	d.fetching = false
 	d.refreshing.Set(false)
+	queued := d.refreshQueued
+	d.refreshQueued = false
 	if s == nil || s.closed {
 		return
+	}
+	if queued {
+		defer d.refresh()
 	}
 	if storyErr != nil {
 		s.c.Toast(locales.StoryRefreshFailed())

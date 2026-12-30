@@ -484,3 +484,25 @@ func TestStoryVoteNotAppliedShowsSpecificToast(t *testing.T) {
 		t.Errorf("the vote control changed after an unapplied vote: %v", tt.AccessAll())
 	}
 }
+
+func TestItemActionsMergeKeepsReplyAvailability(t *testing.T) {
+	m := newItemActionsModel(newFakeAccountSession(), 100)
+	m.merge(map[int]hnweb.ItemActions{
+		201: {Reply: true, ReplyKnown: true, VoteUp: storyVoteUpLink},
+		202: {ReplyKnown: true},
+	}, true)
+	m.merge(map[int]hnweb.ItemActions{
+		201: {FavoriteKnown: true, Favorite: "/fave?id=201"},
+		203: {FavoriteKnown: true, Favorite: "/fave?id=203"},
+	}, false)
+	states := m.states.Peek()
+	if got := states[201]; !got.Reply || !got.ReplyKnown || got.Favorite != "/fave?id=201" {
+		t.Errorf("comment 201 after lazy merge = %+v, want the reply state kept and favorite added", got)
+	}
+	if got := states[203]; got.ReplyKnown || got.Reply || got.Favorite != "/fave?id=203" {
+		t.Errorf("comment 203 after lazy merge = %+v, want no reply claim", got)
+	}
+	if got := states[202]; !got.ReplyKnown || got.Reply {
+		t.Errorf("comment 202 = %+v, want replies closed", got)
+	}
+}

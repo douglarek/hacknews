@@ -25,6 +25,7 @@ type accountSession interface {
 	Activity(ctx context.Context, cookies []*http.Cookie, username string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error)
 	ItemActionStates(ctx context.Context, cookies []*http.Cookie, itemID int) (map[int]hnweb.ItemActions, error)
 	PerformAction(ctx context.Context, cookies []*http.Cookie, link, referer string) (map[int]hnweb.ItemActions, error)
+	PostComment(ctx context.Context, cookies []*http.Cookie, parentID, storyID int, text string) error
 	Clear() error
 }
 
@@ -71,6 +72,10 @@ func (s webSession) ItemActionStates(ctx context.Context, cookies []*http.Cookie
 
 func (s webSession) PerformAction(ctx context.Context, cookies []*http.Cookie, link, referer string) (map[int]hnweb.ItemActions, error) {
 	return s.client.NewSession(cookies).PerformAction(ctx, link, referer)
+}
+
+func (s webSession) PostComment(ctx context.Context, cookies []*http.Cookie, parentID, storyID int, text string) error {
+	return s.client.NewSession(cookies).PostComment(ctx, parentID, storyID, text)
 }
 
 func (s webSession) Clear() error {

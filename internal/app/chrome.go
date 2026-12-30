@@ -290,7 +290,7 @@ func (a *App) storyPage(r *ui.Route, storyID, commentID int) {
 	} else {
 		d.roots = route.story.Kids
 	}
-	a.storyPageWithTopBar(title, func() { refreshCommentsButton(d) }, func() { a.storyView(d) })
+	a.storyPageWithTopBar(title, func() { storyTopBarActions(d) }, func() { a.storyView(d) })
 }
 
 // openFullStory takes a Focus page to the whole discussion. When the

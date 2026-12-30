@@ -85,6 +85,81 @@ func TestItemActionStatesReadsLinksAndState(t *testing.T) {
 	}
 }
 
+const replyActionsPage = `<!doctype html><html><body>` + activityPagetop + `
+<table>
+<tr class="athing submission" id="100">
+  <td class="title"><span class="titleline"><a href="https://example.com/story">A story</a></span></td>
+</tr>
+<tr class="athing comtr" id="201"><td><table><tr><td class="default">
+  <div><span class="comhead"><a href="user?id=bob">bob</a> <span class="navs">| <a href="reply?id=201&amp;goto=item%3Fid%3D100%23201">reply</a></span></span></div>
+</td></tr></table></td></tr>
+<tr class="athing comtr" id="202"><td><table><tr><td class="default">
+  <div><span class="comhead"><a href="user?id=carol">carol</a></span></div>
+</td></tr></table></td></tr>
+</table>
+<form action="comment" method="post">
+  <input type="hidden" name="parent" value="100">
+  <input type="hidden" name="goto" value="item?id=100">
+  <input type="hidden" name="hmac" value="hmac">
+  <textarea name="text"></textarea>
+</form>
+</body></html>`
+
+const closedReplyActionsPage = `<!doctype html><html><body>` + activityPagetop + `
+<table>
+<tr class="athing submission" id="100">
+  <td class="title"><span class="titleline"><a href="https://example.com/story">A story</a></span></td>
+</tr>
+<tr class="athing comtr" id="201"><td><table><tr><td class="default">
+  <div><span class="comhead"><a href="user?id=bob">bob</a></span></div>
+</td></tr></table></td></tr>
+<tr class="athing comtr" id="202"><td><table><tr><td class="default">
+  <div><span class="comhead"><a href="user?id=carol">carol</a></span></div>
+</td></tr></table></td></tr>
+</table></body></html>`
+
+func TestItemActionStatesReadsReplyAvailability(t *testing.T) {
+	t.Run("open", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(replyActionsPage))
+		}))
+		defer server.Close()
+		states, err := testClient(t, server).NewSession([]*http.Cookie{testCookie(server)}).
+			ItemActionStates(t.Context(), 100)
+		if err != nil {
+			t.Fatalf("ItemActionStates: %v", err)
+		}
+		if story := states[100]; !story.ReplyKnown || !story.Reply {
+			t.Errorf("story reply state = %+v, want a comment form", story)
+		}
+		if comment := states[201]; !comment.ReplyKnown || !comment.Reply {
+			t.Errorf("comment 201 reply state = %+v, want a reply link", comment)
+		}
+		if comment := states[202]; !comment.ReplyKnown || comment.Reply {
+			t.Errorf("comment 202 reply state = %+v, want no reply link", comment)
+		}
+	})
+	t.Run("closed", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(closedReplyActionsPage))
+		}))
+		defer server.Close()
+		states, err := testClient(t, server).NewSession([]*http.Cookie{testCookie(server)}).
+			ItemActionStates(t.Context(), 100)
+		if err != nil {
+			t.Fatalf("ItemActionStates: %v", err)
+		}
+		if story := states[100]; !story.ReplyKnown || story.Reply {
+			t.Errorf("story reply state = %+v, want comments closed", story)
+		}
+		for _, id := range []int{201, 202} {
+			if comment := states[id]; !comment.ReplyKnown || comment.Reply {
+				t.Errorf("comment %d reply state = %+v, want comments closed", id, comment)
+			}
+		}
+	})
+}
+
 func TestPerformActionFollowsLinkAndReturnsUpdatedState(t *testing.T) {
 	var (
 		gotCookie, voteQuery, voteReferer string

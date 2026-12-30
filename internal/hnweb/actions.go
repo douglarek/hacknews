@@ -30,6 +30,12 @@ type ItemActions struct {
 	// own page, not in a story's comment list, so callers may need to ask
 	// for the comment's page before favoriting it.
 	FavoriteKnown bool
+	// ReplyKnown reports whether the page showed enough to tell whether
+	// Hacker News offers a reply form or link for the item; Reply is true
+	// when it does. A story's own page marks Reply when its top-level
+	// comment form is present.
+	Reply      bool
+	ReplyKnown bool
 }
 
 // Voted reports whether the page shows an unvote link, which Hacker News
@@ -242,6 +248,36 @@ func parseItemActions(pageURL *url.URL, body []byte) (map[int]ItemActions, bool,
 			parseVoteLink(n, u, states)
 		case "/fave":
 			parseFavoriteLink(n, u, states)
+		case "/reply":
+			if id, ok := actionItemID(u); ok {
+				entry := states[id]
+				entry.Reply = true
+				entry.ReplyKnown = true
+				states[id] = entry
+			}
+		}
+	})
+	if storyID, ok := actionItemID(pageURL); ok {
+		entry := states[storyID]
+		entry.ReplyKnown = true
+		if _, found := findCommentForm(pageURL, body, storyID); found {
+			entry.Reply = true
+		}
+		states[storyID] = entry
+	}
+	walkNodes(doc, func(n *html.Node) {
+		if n.Type != html.ElementNode || n.Data != "tr" ||
+			!hasClass(n, "athing") || !hasClass(n, "comtr") {
+			return
+		}
+		id, err := strconv.Atoi(attrValue(n, "id"))
+		if err != nil || id <= 0 {
+			return
+		}
+		entry := states[id]
+		if !entry.ReplyKnown {
+			entry.ReplyKnown = true
+			states[id] = entry
 		}
 	})
 	return states, true, nil
@@ -332,5 +368,7 @@ func rateLimitedBody(body []byte) bool {
 	s := strings.ToLower(string(body))
 	return strings.Contains(s, "not able to serve your requests this quickly") ||
 		strings.Contains(s, "you are posting too fast") ||
-		strings.Contains(s, "you're posting too fast")
+		strings.Contains(s, "you're posting too fast") ||
+		strings.Contains(s, "you are submitting too fast") ||
+		strings.Contains(s, "you're submitting too fast")
 }

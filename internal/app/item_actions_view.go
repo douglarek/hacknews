@@ -69,6 +69,18 @@ func (d *storyDetail) favoriteShown(itemID int) func() bool {
 	}
 }
 
+// replyShown hides the reply control when the story's own page showed no
+// reply link/form for the item. Until that page is read, the control stays
+// available and Hacker News can still explain a refusal on submit.
+func (d *storyDetail) replyShown(itemID int) func() bool {
+	return func() bool {
+		if actions, ok := d.actions.states.Get()[itemID]; ok && actions.ReplyKnown {
+			return actions.Reply
+		}
+		return true
+	}
+}
+
 func (d *storyDetail) storyVoteButton(story hn.Item, c *ui.Context, style s.Attr) ui.Element {
 	voted := func() bool { return d.actions.states.Get()[story.ID].Voted() }
 	pending := func() bool { return d.actions.pendingFor(story.ID, itemActionVote) }
@@ -152,6 +164,9 @@ func (d *storyDetail) commentActionRow(n *commentNode) {
 			})
 			ui.Show(d.favoriteShown(n.id), func() {
 				d.commentFavoriteButton(n, c)
+			})
+			ui.Show(d.replyShown(n.id), func() {
+				d.commentReplyButton(n)
 			})
 		})
 	})
