@@ -321,8 +321,7 @@ func (a *App) storyPageWithTopBar(title func() string, actions func(), content f
 		Children(func() {
 			bar := a.detailTopBar(title, actions)
 			bar.Style(ui.LivePose(func() s.Transform {
-				p := min(max(split.Get(), 0), 1)
-				return s.Transform{Y: -detailTopBarHeight * p}
+				return s.Transform{Y: -detailTopBarHeight * browserSplitTopBarProgress(split.Get())}
 			}))
 			ui.Column().
 				Style(s.Width(s.Fill), s.Grow(1)).

@@ -359,6 +359,29 @@ func browserSource(a *App) (linkSource, bool) {
 	return *session.source, true
 }
 
+func TestBrowserControlsClearBottomInset(t *testing.T) {
+	a, _, story := linkedFixture(t, "https://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	tt.SetInsets(0, 0, 48, 0)
+	tt.Frame()
+	openLinkedFixture(t, a, tt, story, "the outside link")
+	if err := tt.Click(locales.StoryReadArticle()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	if err := tt.Click(locales.BrowserSourceCard()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	closeButton, ok := tt.Find(locales.ActionClose())
+	if !ok {
+		t.Fatal("the browser close button is not findable")
+	}
+	if closeButton.Y+closeButton.H > 900-48+0.5 {
+		t.Errorf("the close button sinks into the bottom inset: %v, safe edge at %v", closeButton, 900-48)
+	}
+}
+
 func TestBrowserSourceHandleCollapses(t *testing.T) {
 	tt := openBrowserWithSource(t)
 	before, ok := tt.Find(locales.BrowserUnavailableTitle())

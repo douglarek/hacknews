@@ -471,19 +471,14 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func(), scroll *ui.
 				})
 			}).
 			Ref(&sheet)
-		// Keep the sheet's surface under the system's bottom inset. It sits
-		// outside the clipped sheet so the gesture area stays painted while
-		// the source itself is cut away.
-		ui.Box().Style(s.Dynamic(func() s.Attr {
-			return s.Of(
-				s.Position(s.Absolute),
-				s.Left(0),
-				s.Right(0),
-				s.Top(s.Percent(100)),
-				s.Height(safe.Get().Bottom),
-				s.Background(s.Palette.Surface),
-			)
-		}))
+		// Extend the sheet's surface under the system's bottom inset, in the
+		// flow so the settled handle and the browser controls above it never
+		// slide into the system's gesture area.
+		ui.Box().Style(
+			s.Width(s.Fill),
+			s.Height(func() float32 { return safe.Get().Bottom }),
+			s.Background(s.Palette.Surface),
+		)
 	})
 }
 

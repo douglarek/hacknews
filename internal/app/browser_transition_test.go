@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/douglarek/hacknews/internal/locales"
 	"github.com/egoist/mygo/ui"
@@ -26,6 +27,43 @@ func TestBrowserSplitProgress(t *testing.T) {
 	}
 	if fading, gone := browserSplitContentOpacity(0.65), browserSplitContentOpacity(0.85); gone >= fading {
 		t.Errorf("the story content does not fade under the browser: %v -> %v", fading, gone)
+	}
+	if got := browserSplitTopBarProgress(0); got != 0 {
+		t.Errorf("the top bar starts at %v, want 0", got)
+	}
+	if got := browserSplitTopBarProgress(1); got != 1 {
+		t.Errorf("the top bar ends at %v, want 1", got)
+	}
+	if got := browserSplitTopBarProgress(0.5); got <= 0.5 {
+		t.Errorf("the top bar leaves at %v by halfway, no faster than the content", got)
+	}
+}
+
+func TestBrowserSplitAnimates(t *testing.T) {
+	a, _, story := linkedFixture(t, "https://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	openLinkedFixture(t, a, tt, story, "the outside link")
+	if err := tt.Click(locales.StoryReadArticle()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(30 * time.Millisecond)
+	if p := a.browserSplit.Peek(); p <= 0 || p >= 1 {
+		t.Fatalf("the opening split is at %v after 30 ms", p)
+	}
+	settleRoute(tt)
+	if got := a.browserSplit.Peek(); got != 1 {
+		t.Errorf("the opening split settled at %v, want 1", got)
+	}
+	if err := tt.Click(locales.ActionClose()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(30 * time.Millisecond)
+	if p := a.browserSplit.Peek(); p <= 0 || p >= 1 {
+		t.Fatalf("the closing split is at %v after 30 ms", p)
+	}
+	settleRoute(tt)
+	if got := a.browserSplit.Peek(); got != 0 {
+		t.Errorf("the closing split settled at %v, want 0", got)
 	}
 }
 

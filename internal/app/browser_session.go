@@ -28,6 +28,14 @@ func splitSmooth(t float32) float32 {
 	return t * t * (3 - 2*t)
 }
 
+// browserSplitTopBarProgress lets the story top bar leave ahead of the
+// content: its title should be gone by the time the discussion has slid
+// down, not linger over the opening browser.
+func browserSplitTopBarProgress(p float32) float32 {
+	p = min(max(p, 0), 1)
+	return 1 - (1-p)*(1-p)*(1-p)
+}
+
 // browserSplitGapBottom is the lower edge of the browser's growing window
 // into the window, in DIPs. It follows the story content's top until the
 // split is well under way, then reaches the bottom while the content fades.
@@ -81,7 +89,7 @@ func (a *App) browserOverlayFrame(body func()) {
 		if c.Size().Get().Height <= detailTopBarHeight {
 			return 0
 		}
-		return detailTopBarHeight * (1 - progress())
+		return detailTopBarHeight * (1 - browserSplitTopBarProgress(progress()))
 	}
 	gapHeight := func() float32 {
 		h := c.Size().Get().Height
