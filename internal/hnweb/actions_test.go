@@ -16,6 +16,7 @@ const actionItemPage = `<!doctype html><html><body>` + activityPagetop + `
 <tr><td></td><td class="subtext"><span class="subline">
   <span class="score">42 points</span> by <a href="user?id=alice">alice</a>
   | <a href="fave?id=101">favorite</a>
+  | <a href="delete-confirm?id=101&amp;goto=item%3Fid%3D101">delete</a>
   | <a href="item?id=101">7&nbsp;comments</a>
 </span></td></tr>
 <tr class="athing comtr" id="201"><td><table><tr><td class="default">
@@ -100,6 +101,9 @@ func TestItemActionStatesReadsLinksAndState(t *testing.T) {
 	}
 	if story.Favorite != "/fave?id=101" {
 		t.Errorf("story favorite link = %q", story.Favorite)
+	}
+	if story.Delete != "/delete-confirm?id=101&goto=item%3Fid%3D101" {
+		t.Errorf("story delete link = %q", story.Delete)
 	}
 	comment := states[201]
 	if !comment.Voted() || comment.VoteUn != "/vote?id=201&how=un&goto=item%3Fid%3D100%23201" {

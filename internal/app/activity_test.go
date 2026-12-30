@@ -502,3 +502,118 @@ func TestAccountActivitySignedOutFromList(t *testing.T) {
 		t.Errorf("effects that read no signal: %v", e)
 	}
 }
+
+func TestAccountSubmissionsDeletesStory(t *testing.T) {
+	a, _, story, _ := shellFixture(t)
+	session := accountSessionOf(t, a)
+	session.signIn("alice")
+	session.serveActivity(func(_ context.Context, _ []*http.Cookie, _ string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error) {
+		if req.Kind != hnweb.ActivitySubmitted || req.Comments {
+			t.Errorf("request = %+v, want submissions", req)
+		}
+		return hnweb.ActivityPage{Items: []hnweb.ActivityItem{activityItemOfStory(story)}}, nil
+	})
+	session.serveActions(
+		func(_ context.Context, _ []*http.Cookie, itemID int) (map[int]hnweb.ItemActions, error) {
+			if itemID != story.ID {
+				t.Errorf("action state asked for item %d, want %d", itemID, story.ID)
+			}
+			return map[int]hnweb.ItemActions{
+				story.ID: {Delete: "/delete-confirm?id=100&goto=item%3Fid%3D100"},
+			}, nil
+		},
+		nil,
+	)
+	session.serveDeleteStory(func(_ context.Context, cookies []*http.Cookie, storyID int) error {
+		if storyID != story.ID {
+			t.Errorf("DeleteStory(%d), want %d", storyID, story.ID)
+		}
+		if len(cookies) == 0 {
+			t.Error("DeleteStory got no session cookies")
+		}
+		return nil
+	})
+	tt := newShellTester(t, a, 900)
+	openAccountPage(t, tt)
+	waitFor(t, tt, "signed-in account", func() bool { return tt.HasText(locales.AccountActivityTitle()) })
+	if err := tt.Click(locales.AccountSubmissions()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "submitted story", func() bool { return tt.HasText(story.Title) })
+	waitAccessNamed(t, tt, locales.ActionDeleteStory())
+	if err := tt.Click(locales.ActionDeleteStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "story delete confirmation", func() bool {
+		return tt.HasText(locales.StoryDeleteTitle())
+	})
+	tt.Advance(time.Second)
+	waitAccessNamed(t, tt, locales.ActionDelete())
+	if err := tt.Click(locales.ActionDelete()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "deleted story toast and empty submissions", func() bool {
+		return tt.HasText(locales.StoryDeletedNotice()) &&
+			tt.HasText(locales.ActivityEmptySubmissions())
+	})
+	if tt.HasText(story.Title) {
+		t.Errorf("the deleted story row is still shown: %v", tt.Texts())
+	}
+	if stateCalls, _ := session.actionStateCallsSnapshot(); len(stateCalls) != 1 || stateCalls[0] != story.ID {
+		t.Errorf("action state calls = %v, want the story page", stateCalls)
+	}
+	if calls := session.deleteStorySnapshot(); len(calls) != 1 || calls[0].StoryID != story.ID || calls[0].Cookies == 0 {
+		t.Errorf("DeleteStory calls = %+v, want one story with cookies", calls)
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read outside bindings: %v", u)
+	}
+	if e := tt.StaticEffects(); len(e) > 0 {
+		t.Errorf("effects that read no signal: %v", e)
+	}
+}
+
+func TestAccountSubmissionsStoryDeleteUnavailable(t *testing.T) {
+	a, _, story, _ := shellFixture(t)
+	session := accountSessionOf(t, a)
+	session.signIn("alice")
+	session.serveActivity(func(_ context.Context, _ []*http.Cookie, _ string, _ hnweb.ActivityRequest) (hnweb.ActivityPage, error) {
+		return hnweb.ActivityPage{Items: []hnweb.ActivityItem{activityItemOfStory(story)}}, nil
+	})
+	session.serveActions(
+		func(_ context.Context, _ []*http.Cookie, itemID int) (map[int]hnweb.ItemActions, error) {
+			// The story is too old for HN to offer a delete link anymore.
+			return map[int]hnweb.ItemActions{story.ID: {VoteUp: storyVoteUpLink}}, nil
+		},
+		nil,
+	)
+	session.serveDeleteStory(func(context.Context, []*http.Cookie, int) error {
+		t.Error("DeleteStory called for a story without a delete link")
+		return nil
+	})
+	tt := newShellTester(t, a, 900)
+	openAccountPage(t, tt)
+	waitFor(t, tt, "signed-in account", func() bool { return tt.HasText(locales.AccountActivityTitle()) })
+	if err := tt.Click(locales.AccountSubmissions()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "submitted story", func() bool { return tt.HasText(story.Title) })
+	waitAccessNamed(t, tt, locales.ActionDeleteStory())
+	if err := tt.Click(locales.ActionDeleteStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "story delete unavailable notice", func() bool {
+		return tt.HasText(locales.StoryDeleteUnavailable())
+	})
+	if _, ok := tt.AccessNamed(locales.ActionDelete()); ok {
+		t.Errorf("delete confirmation opened for an unavailable story: %v", tt.AccessAll())
+	}
+	if !tt.HasText(story.Title) {
+		t.Errorf("the unavailable story row disappeared: %v", tt.Texts())
+	}
+	if calls := session.deleteStorySnapshot(); len(calls) != 0 {
+		t.Errorf("DeleteStory calls = %+v, want none", calls)
+	}
+}

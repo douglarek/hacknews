@@ -1514,6 +1514,18 @@ func (msgs Messages) ActionDeleteComment() string {
 	return Catalog.Format(msgs.locale, "actionDeleteComment", nil)
 }
 
+// ActionDeleteStory says "Delete story"
+// in the language the app shows.
+func ActionDeleteStory() string {
+	return Catalog.Say("actionDeleteStory", nil)
+}
+
+// ActionDeleteStory says "Delete story"
+// in the language of msgs.
+func (msgs Messages) ActionDeleteStory() string {
+	return Catalog.Format(msgs.locale, "actionDeleteStory", nil)
+}
+
 // ActionSaveComment says "Save"
 // in the language the app shows.
 func ActionSaveComment() string {
@@ -2520,6 +2532,54 @@ func StoryRefreshed() string {
 // in the language of msgs.
 func (msgs Messages) StoryRefreshed() string {
 	return Catalog.Format(msgs.locale, "storyRefreshed", nil)
+}
+
+// StoryDeleteTitle says "Delete this story?"
+// in the language the app shows.
+func StoryDeleteTitle() string {
+	return Catalog.Say("storyDeleteTitle", nil)
+}
+
+// StoryDeleteTitle says "Delete this story?"
+// in the language of msgs.
+func (msgs Messages) StoryDeleteTitle() string {
+	return Catalog.Format(msgs.locale, "storyDeleteTitle", nil)
+}
+
+// StoryDeletedNotice says "Story deleted."
+// in the language the app shows.
+func StoryDeletedNotice() string {
+	return Catalog.Say("storyDeletedNotice", nil)
+}
+
+// StoryDeletedNotice says "Story deleted."
+// in the language of msgs.
+func (msgs Messages) StoryDeletedNotice() string {
+	return Catalog.Format(msgs.locale, "storyDeletedNotice", nil)
+}
+
+// StoryDeleteFailed says "Couldn't delete this story. Check your connection and try again."
+// in the language the app shows.
+func StoryDeleteFailed() string {
+	return Catalog.Say("storyDeleteFailed", nil)
+}
+
+// StoryDeleteFailed says "Couldn't delete this story. Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) StoryDeleteFailed() string {
+	return Catalog.Format(msgs.locale, "storyDeleteFailed", nil)
+}
+
+// StoryDeleteUnavailable says "Hacker News no longer allows deleting this story. It may be too old or already have replies."
+// in the language the app shows.
+func StoryDeleteUnavailable() string {
+	return Catalog.Say("storyDeleteUnavailable", nil)
+}
+
+// StoryDeleteUnavailable says "Hacker News no longer allows deleting this story. It may be too old or already have replies."
+// in the language of msgs.
+func (msgs Messages) StoryDeleteUnavailable() string {
+	return Catalog.Format(msgs.locale, "storyDeleteUnavailable", nil)
 }
 
 // StoryRefreshedNew says "Updated · {count, plural, one {# new comment} other {# new comments}}"

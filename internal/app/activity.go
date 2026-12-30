@@ -14,7 +14,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const activityTimeout = 20 * time.Second
+const (
+	activityTimeout       = 20 * time.Second
+	activityDeleteTimeout = 30 * time.Second
+)
 
 type activityStatus uint8
 
@@ -40,6 +43,8 @@ type activityModel struct {
 	loadMoreFailed *ui.Signal[bool]
 	signedOut      *ui.Signal[bool]
 	removing       *ui.Signal[map[int]bool]
+	deleteOpen     *ui.Signal[bool]
+	deleteTarget   *ui.Signal[int]
 
 	c        *ui.Context
 	ctx      context.Context
@@ -66,6 +71,8 @@ func newActivityModel(session accountSession, req hnweb.ActivityRequest) *activi
 		loadMoreFailed: ui.NewSignal(false),
 		signedOut:      ui.NewSignal(false),
 		removing:       ui.NewSignalFunc[map[int]bool](nil, maps.Equal),
+		deleteOpen:     ui.NewSignal(false),
+		deleteTarget:   ui.NewSignal(0),
 		ctx:            ctx,
 		stop:           stop,
 	}
@@ -166,6 +173,14 @@ func (m *activityModel) Refresh() {
 // the Upvoted list can unvote, and the Favorites list can unfavorite.
 func (m *activityModel) canRemove() bool {
 	return m.req.Kind == hnweb.ActivityUpvoted || m.req.Kind == hnweb.ActivityFavorites
+}
+
+func (m *activityModel) canDeleteStory() bool {
+	return m.req.Kind == hnweb.ActivitySubmitted && !m.req.Comments
+}
+
+func (m *activityModel) canRemoveRow() bool {
+	return m.canRemove() || m.canDeleteStory()
 }
 
 func (m *activityModel) removingFor(itemID int) bool {
@@ -269,6 +284,100 @@ func (m *activityModel) Remove(c *ui.Context, itemID int) {
 			m.removeItem(itemID)
 		})
 	}()
+}
+
+// AskDeleteStory checks the story's item page before offering the
+// confirmation. Hacker News only offers delete for recent stories without
+// replies, so an old row explains why it cannot be deleted instead of
+// asking for a confirmation that would fail.
+func (m *activityModel) AskDeleteStory(c *ui.Context, storyID int) {
+	if m.closed || c == nil || storyID <= 0 || !m.canDeleteStory() || m.removingFor(storyID) {
+		return
+	}
+	cookies, err := m.session.Cookies()
+	if err != nil || len(cookies) == 0 {
+		m.toastDeleteStoryError(c, hnweb.ErrSignedOut)
+		return
+	}
+	m.setRemoving(storyID, true)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), activityTimeout)
+		defer cancel()
+		states, err := m.session.ItemActionStates(ctx, cookies, storyID)
+		c.Post(func() {
+			m.setRemoving(storyID, false)
+			if err != nil {
+				m.toastDeleteStoryError(c, err)
+				return
+			}
+			if states[storyID].Delete == "" {
+				appToast(c, toastKindWarning, locales.StoryDeleteUnavailable())
+				return
+			}
+			m.deleteTarget.Set(storyID)
+			m.deleteOpen.Set(true)
+		})
+	}()
+}
+
+func (m *activityModel) ConfirmDeleteStory(c *ui.Context) {
+	if m.closed || c == nil {
+		return
+	}
+	storyID := m.deleteTarget.Peek()
+	if storyID <= 0 {
+		return
+	}
+	m.deleteOpen.Set(false)
+	m.DeleteStory(c, storyID)
+}
+
+// DeleteStory deletes a story after its confirmation. The row goes away
+// as soon as Hacker News accepts the delete, rather than waiting for the
+// read API to catch up.
+func (m *activityModel) DeleteStory(c *ui.Context, storyID int) {
+	if m.closed || c == nil || storyID <= 0 || !m.canDeleteStory() || m.removingFor(storyID) {
+		return
+	}
+	cookies, err := m.session.Cookies()
+	if err != nil || len(cookies) == 0 {
+		m.toastDeleteStoryError(c, hnweb.ErrSignedOut)
+		return
+	}
+	m.setRemoving(storyID, true)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), activityDeleteTimeout)
+		defer cancel()
+		err := m.session.DeleteStory(ctx, cookies, storyID)
+		c.Post(func() {
+			m.setRemoving(storyID, false)
+			if err != nil {
+				m.toastDeleteStoryError(c, err)
+				return
+			}
+			m.removeItem(storyID)
+			appToast(c, toastKindSuccess, locales.StoryDeletedNotice())
+		})
+	}()
+}
+
+func (m *activityModel) toastDeleteStoryError(c *ui.Context, err error) {
+	kind := writeErrorToastKind(err)
+	if errors.Is(err, hnweb.ErrStoryDeleteUnavailable) {
+		kind = toastKindWarning
+	}
+	appToast(c, kind, describeStoryDeleteError(err))
+}
+
+func describeStoryDeleteError(err error) string {
+	switch {
+	case errors.Is(err, hnweb.ErrStoryDeleteUnavailable):
+		return locales.StoryDeleteUnavailable()
+	case errors.Is(err, hnweb.ErrStoryDeleteRejected):
+		return locales.StoryDeleteFailed()
+	default:
+		return describeCommentActionError(err, locales.StoryDeleteFailed())
+	}
 }
 
 func (m *activityModel) removeItem(itemID int) {

@@ -33,6 +33,12 @@ var (
 	// ErrCommentDeleteRejected reports that Hacker News answered a delete
 	// request without accepting the deletion.
 	ErrCommentDeleteRejected = errors.New("hnweb: comment delete was not accepted")
+	// ErrStoryDeleteUnavailable reports that Hacker News did not offer the
+	// form that confirms deleting the story.
+	ErrStoryDeleteUnavailable = errors.New("hnweb: story delete confirmation unavailable")
+	// ErrStoryDeleteRejected reports that Hacker News answered a delete
+	// request without accepting the deletion.
+	ErrStoryDeleteRejected = errors.New("hnweb: story delete was not accepted")
 )
 
 type formSubmit struct {
@@ -167,8 +173,24 @@ func (s *Session) DeleteComment(ctx context.Context, commentID, storyID int) err
 	if commentID <= 0 || storyID <= 0 {
 		return fmt.Errorf("hnweb: invalid comment ids comment=%d story=%d", commentID, storyID)
 	}
+	return s.deleteItem(ctx, commentID, storyID, ErrCommentDeleteUnavailable, ErrCommentDeleteRejected)
+}
+
+// DeleteStory deletes one of the account's stories. Hacker News first
+// serves a confirmation form; this submits its Yes choice.
+func (s *Session) DeleteStory(ctx context.Context, storyID int) error {
+	if storyID <= 0 {
+		return fmt.Errorf("hnweb: invalid story id %d", storyID)
+	}
+	return s.deleteItem(ctx, storyID, storyID, ErrStoryDeleteUnavailable, ErrStoryDeleteRejected)
+}
+
+// deleteItem confirms deleting an item and submits the confirmation form.
+// Going back to the item's story page in goto is what HN expects for both
+// comments and stories; storyID is the item itself for a story.
+func (s *Session) deleteItem(ctx context.Context, itemID, storyID int, unavailable, rejected error) error {
 	target, err := s.urlForPath("delete-confirm", url.Values{
-		"id":   {strconv.Itoa(commentID)},
+		"id":   {strconv.Itoa(itemID)},
 		"goto": {"item?id=" + strconv.Itoa(storyID)},
 	})
 	if err != nil {
@@ -179,14 +201,14 @@ func (s *Session) DeleteComment(ctx context.Context, commentID, storyID int) err
 		return err
 	}
 	form, ok := findForm(pageURL, body, "/xdelete", func(form commentForm) bool {
-		return form.fields.Get("id") == strconv.Itoa(commentID)
+		return form.fields.Get("id") == strconv.Itoa(itemID)
 	})
 	if !ok {
-		return ErrCommentDeleteUnavailable
+		return unavailable
 	}
 	yes, ok := form.yesSubmit()
 	if !ok {
-		return ErrCommentDeleteUnavailable
+		return unavailable
 	}
 	values := form.fields.Clone()
 	if yes.name != "" {
@@ -197,7 +219,7 @@ func (s *Session) DeleteComment(ctx context.Context, commentID, storyID int) err
 		return err
 	}
 	if finalURL.Path == "/xdelete" || finalURL.Path == "/delete-confirm" {
-		return ErrCommentDeleteRejected
+		return rejected
 	}
 	return nil
 }

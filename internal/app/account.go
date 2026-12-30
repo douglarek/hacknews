@@ -29,6 +29,7 @@ type accountSession interface {
 	CommentEditText(ctx context.Context, cookies []*http.Cookie, commentID int) (string, error)
 	EditComment(ctx context.Context, cookies []*http.Cookie, commentID int, text string) error
 	DeleteComment(ctx context.Context, cookies []*http.Cookie, commentID, storyID int) error
+	DeleteStory(ctx context.Context, cookies []*http.Cookie, storyID int) error
 	SubmitStory(ctx context.Context, cookies []*http.Cookie, title, link, text string) (hnweb.SubmittedStory, error)
 	Clear() error
 }
@@ -96,6 +97,10 @@ func (s webSession) DeleteComment(ctx context.Context, cookies []*http.Cookie, c
 
 func (s webSession) SubmitStory(ctx context.Context, cookies []*http.Cookie, title, link, text string) (hnweb.SubmittedStory, error) {
 	return s.client.NewSession(cookies).SubmitStory(ctx, title, link, text)
+}
+
+func (s webSession) DeleteStory(ctx context.Context, cookies []*http.Cookie, storyID int) error {
+	return s.client.NewSession(cookies).DeleteStory(ctx, storyID)
 }
 
 func (s webSession) Clear() error {
