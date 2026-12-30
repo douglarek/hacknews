@@ -129,7 +129,7 @@ type activityWatchState struct {
 // The others show their one list directly. Both models belong to the page
 // and stay alive while it is in the router's history, so switching pages
 // or opening a story and coming back keeps what was loaded.
-func (a *App) accountActivityPage(r *ui.Route, kind hnweb.ActivityKind) {
+func (a *App) accountActivityPage(r *ui.Route, kind hnweb.ActivityKind, submit *storySubmitter) {
 	c := ui.Current()
 	tabs := kind == hnweb.ActivityUpvoted || kind == hnweb.ActivityFavorites
 	initialTab := 0
@@ -140,6 +140,44 @@ func (a *App) accountActivityPage(r *ui.Route, kind hnweb.ActivityKind) {
 	pages := ui.NewScrollState()
 	mSub := newActivityModel(a.account.session, hnweb.ActivityRequest{Kind: kind})
 	mCom := newActivityModel(a.account.session, hnweb.ActivityRequest{Kind: kind, Comments: true})
+	if kind == hnweb.ActivitySubmitted && submit != nil {
+		submit.onSubmitted = func(story hnweb.SubmittedStory, title, link, text string) {
+			if mSub.closed {
+				return
+			}
+			if story.ID <= 0 {
+				mSub.RefreshAfterSubmit()
+				return
+			}
+			item := hnweb.ActivityItem{
+				ID:          story.ID,
+				Title:       story.Title,
+				URL:         story.URL,
+				Score:       story.Score,
+				By:          story.By,
+				Time:        story.Time,
+				Descendants: story.Descendants,
+			}
+			if item.Title == "" {
+				item.Title = title
+			}
+			if item.URL == "" {
+				item.URL = link
+			}
+			if item.By == "" {
+				if state := a.account.state.Peek(); activitySignedIn(state) {
+					item.By = state.username
+				}
+			}
+			if item.Time == 0 {
+				item.Time = time.Now().Unix()
+			}
+			a.seedSubmittedStory(item, text)
+			if !mSub.Prepend(item) {
+				mSub.RefreshAfterSubmit()
+			}
+		}
+	}
 	ui.OnCleanup(func() {
 		mSub.Close()
 		mCom.Close()
@@ -205,6 +243,13 @@ func (a *App) accountActivityPage(r *ui.Route, kind hnweb.ActivityKind) {
 			a.accountActivityBody(kind, tabs, tab, pages, mSub, mCom)
 		}
 	})
+	if submit != nil {
+		ui.Show(func() bool {
+			return activitySignedIn(a.account.state.Get())
+		}, func() {
+			a.storySubmitterSheet(c, submit)
+		})
+	}
 }
 
 func (a *App) accountActivityBody(kind hnweb.ActivityKind, tabs bool, tab *ui.Signal[int], pages *ui.ScrollState, mSub, mCom *activityModel) {

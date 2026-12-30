@@ -1670,6 +1670,54 @@ func (msgs Messages) ActionUnvoteComment(author string) string {
 	return Catalog.Format(msgs.locale, "actionUnvoteComment", map[string]any{"author": author})
 }
 
+// ActionDownvote says "Downvote"
+// in the language the app shows.
+func ActionDownvote() string {
+	return Catalog.Say("actionDownvote", nil)
+}
+
+// ActionDownvote says "Downvote"
+// in the language of msgs.
+func (msgs Messages) ActionDownvote() string {
+	return Catalog.Format(msgs.locale, "actionDownvote", nil)
+}
+
+// ActionUndown says "Undo downvote"
+// in the language the app shows.
+func ActionUndown() string {
+	return Catalog.Say("actionUndown", nil)
+}
+
+// ActionUndown says "Undo downvote"
+// in the language of msgs.
+func (msgs Messages) ActionUndown() string {
+	return Catalog.Format(msgs.locale, "actionUndown", nil)
+}
+
+// ActionDownvoteComment says "Downvote comment by {author}"
+// in the language the app shows.
+func ActionDownvoteComment(author string) string {
+	return Catalog.Say("actionDownvoteComment", map[string]any{"author": author})
+}
+
+// ActionDownvoteComment says "Downvote comment by {author}"
+// in the language of msgs.
+func (msgs Messages) ActionDownvoteComment(author string) string {
+	return Catalog.Format(msgs.locale, "actionDownvoteComment", map[string]any{"author": author})
+}
+
+// ActionUndownComment says "Undo downvote on comment by {author}"
+// in the language the app shows.
+func ActionUndownComment(author string) string {
+	return Catalog.Say("actionUndownComment", map[string]any{"author": author})
+}
+
+// ActionUndownComment says "Undo downvote on comment by {author}"
+// in the language of msgs.
+func (msgs Messages) ActionUndownComment(author string) string {
+	return Catalog.Format(msgs.locale, "actionUndownComment", map[string]any{"author": author})
+}
+
 // ActionFavoriteComment says "Favorite comment by {author}"
 // in the language the app shows.
 func ActionFavoriteComment(author string) string {
@@ -1704,6 +1752,18 @@ func ActionUpvoteFailed() string {
 // in the language of msgs.
 func (msgs Messages) ActionUpvoteFailed() string {
 	return Catalog.Format(msgs.locale, "actionUpvoteFailed", nil)
+}
+
+// ActionDownvoteFailed says "Couldn't downvote. Check your connection and try again."
+// in the language the app shows.
+func ActionDownvoteFailed() string {
+	return Catalog.Say("actionDownvoteFailed", nil)
+}
+
+// ActionDownvoteFailed says "Couldn't downvote. Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) ActionDownvoteFailed() string {
+	return Catalog.Format(msgs.locale, "actionDownvoteFailed", nil)
 }
 
 // ActionFavoriteFailed says "Couldn't update your favorite. Check your connection and try again."
@@ -1752,6 +1812,198 @@ func ActionVoteNotApplied() string {
 // in the language of msgs.
 func (msgs Messages) ActionVoteNotApplied() string {
 	return Catalog.Format(msgs.locale, "actionVoteNotApplied", nil)
+}
+
+// ActionDownvoteNotApplied says "Hacker News didn't change this downvote. You may have already voted on this item, or the downvote was filtered; try a…"
+// in the language the app shows.
+func ActionDownvoteNotApplied() string {
+	return Catalog.Say("actionDownvoteNotApplied", nil)
+}
+
+// ActionDownvoteNotApplied says "Hacker News didn't change this downvote. You may have already voted on this item, or the downvote was filtered; try a…"
+// in the language of msgs.
+func (msgs Messages) ActionDownvoteNotApplied() string {
+	return Catalog.Format(msgs.locale, "actionDownvoteNotApplied", nil)
+}
+
+// ActionFlagStory says "Flag story"
+// in the language the app shows.
+func ActionFlagStory() string {
+	return Catalog.Say("actionFlagStory", nil)
+}
+
+// ActionFlagStory says "Flag story"
+// in the language of msgs.
+func (msgs Messages) ActionFlagStory() string {
+	return Catalog.Format(msgs.locale, "actionFlagStory", nil)
+}
+
+// ActionUnflagStory says "Unflag story"
+// in the language the app shows.
+func ActionUnflagStory() string {
+	return Catalog.Say("actionUnflagStory", nil)
+}
+
+// ActionUnflagStory says "Unflag story"
+// in the language of msgs.
+func (msgs Messages) ActionUnflagStory() string {
+	return Catalog.Format(msgs.locale, "actionUnflagStory", nil)
+}
+
+// ActionFlagComment says "Flag comment"
+// in the language the app shows.
+func ActionFlagComment() string {
+	return Catalog.Say("actionFlagComment", nil)
+}
+
+// ActionFlagComment says "Flag comment"
+// in the language of msgs.
+func (msgs Messages) ActionFlagComment() string {
+	return Catalog.Format(msgs.locale, "actionFlagComment", nil)
+}
+
+// ActionUnflagComment says "Unflag comment"
+// in the language the app shows.
+func ActionUnflagComment() string {
+	return Catalog.Say("actionUnflagComment", nil)
+}
+
+// ActionUnflagComment says "Unflag comment"
+// in the language of msgs.
+func (msgs Messages) ActionUnflagComment() string {
+	return Catalog.Format(msgs.locale, "actionUnflagComment", nil)
+}
+
+// ActionFlagFailed says "Couldn't flag this item. Check your connection and try again."
+// in the language the app shows.
+func ActionFlagFailed() string {
+	return Catalog.Say("actionFlagFailed", nil)
+}
+
+// ActionFlagFailed says "Couldn't flag this item. Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) ActionFlagFailed() string {
+	return Catalog.Format(msgs.locale, "actionFlagFailed", nil)
+}
+
+// ActionFlagNotApplied says "Hacker News didn't change this flag. Try again later."
+// in the language the app shows.
+func ActionFlagNotApplied() string {
+	return Catalog.Say("actionFlagNotApplied", nil)
+}
+
+// ActionFlagNotApplied says "Hacker News didn't change this flag. Try again later."
+// in the language of msgs.
+func (msgs Messages) ActionFlagNotApplied() string {
+	return Catalog.Format(msgs.locale, "actionFlagNotApplied", nil)
+}
+
+// ActionFlaggedNotice says "Flagged for Hacker News moderators."
+// in the language the app shows.
+func ActionFlaggedNotice() string {
+	return Catalog.Say("actionFlaggedNotice", nil)
+}
+
+// ActionFlaggedNotice says "Flagged for Hacker News moderators."
+// in the language of msgs.
+func (msgs Messages) ActionFlaggedNotice() string {
+	return Catalog.Format(msgs.locale, "actionFlaggedNotice", nil)
+}
+
+// ActionUnflaggedNotice says "Flag removed."
+// in the language the app shows.
+func ActionUnflaggedNotice() string {
+	return Catalog.Say("actionUnflaggedNotice", nil)
+}
+
+// ActionUnflaggedNotice says "Flag removed."
+// in the language of msgs.
+func (msgs Messages) ActionUnflaggedNotice() string {
+	return Catalog.Format(msgs.locale, "actionUnflaggedNotice", nil)
+}
+
+// ActionHideStory says "Hide story"
+// in the language the app shows.
+func ActionHideStory() string {
+	return Catalog.Say("actionHideStory", nil)
+}
+
+// ActionHideStory says "Hide story"
+// in the language of msgs.
+func (msgs Messages) ActionHideStory() string {
+	return Catalog.Format(msgs.locale, "actionHideStory", nil)
+}
+
+// ActionUnhideStory says "Unhide story"
+// in the language the app shows.
+func ActionUnhideStory() string {
+	return Catalog.Say("actionUnhideStory", nil)
+}
+
+// ActionUnhideStory says "Unhide story"
+// in the language of msgs.
+func (msgs Messages) ActionUnhideStory() string {
+	return Catalog.Format(msgs.locale, "actionUnhideStory", nil)
+}
+
+// ActionHideFailed says "Couldn't hide this story. Check your connection and try again."
+// in the language the app shows.
+func ActionHideFailed() string {
+	return Catalog.Say("actionHideFailed", nil)
+}
+
+// ActionHideFailed says "Couldn't hide this story. Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) ActionHideFailed() string {
+	return Catalog.Format(msgs.locale, "actionHideFailed", nil)
+}
+
+// ActionHideNotApplied says "Hacker News didn't change this story's hidden state. Try again later."
+// in the language the app shows.
+func ActionHideNotApplied() string {
+	return Catalog.Say("actionHideNotApplied", nil)
+}
+
+// ActionHideNotApplied says "Hacker News didn't change this story's hidden state. Try again later."
+// in the language of msgs.
+func (msgs Messages) ActionHideNotApplied() string {
+	return Catalog.Format(msgs.locale, "actionHideNotApplied", nil)
+}
+
+// ActionHiddenNotice says "Hidden on Hacker News."
+// in the language the app shows.
+func ActionHiddenNotice() string {
+	return Catalog.Say("actionHiddenNotice", nil)
+}
+
+// ActionHiddenNotice says "Hidden on Hacker News."
+// in the language of msgs.
+func (msgs Messages) ActionHiddenNotice() string {
+	return Catalog.Format(msgs.locale, "actionHiddenNotice", nil)
+}
+
+// ActionUnhiddenNotice says "Unhidden on Hacker News."
+// in the language the app shows.
+func ActionUnhiddenNotice() string {
+	return Catalog.Say("actionUnhiddenNotice", nil)
+}
+
+// ActionUnhiddenNotice says "Unhidden on Hacker News."
+// in the language of msgs.
+func (msgs Messages) ActionUnhiddenNotice() string {
+	return Catalog.Format(msgs.locale, "actionUnhiddenNotice", nil)
+}
+
+// ActionSubmitStory says "Submit story"
+// in the language the app shows.
+func ActionSubmitStory() string {
+	return Catalog.Say("actionSubmitStory", nil)
+}
+
+// ActionSubmitStory says "Submit story"
+// in the language of msgs.
+func (msgs Messages) ActionSubmitStory() string {
+	return Catalog.Format(msgs.locale, "actionSubmitStory", nil)
 }
 
 // ActionUnvoteTooOld says "Hacker News only allows undoing a vote for one hour after it is cast, so this upvote can't be removed."
@@ -2016,6 +2268,174 @@ func StoryHideFullText() string {
 // in the language of msgs.
 func (msgs Messages) StoryHideFullText() string {
 	return Catalog.Format(msgs.locale, "storyHideFullText", nil)
+}
+
+// StorySubmitTitleLabel says "Title"
+// in the language the app shows.
+func StorySubmitTitleLabel() string {
+	return Catalog.Say("storySubmitTitleLabel", nil)
+}
+
+// StorySubmitTitleLabel says "Title"
+// in the language of msgs.
+func (msgs Messages) StorySubmitTitleLabel() string {
+	return Catalog.Format(msgs.locale, "storySubmitTitleLabel", nil)
+}
+
+// StorySubmitURLLabel says "Link (optional)"
+// in the language the app shows.
+func StorySubmitURLLabel() string {
+	return Catalog.Say("storySubmitURLLabel", nil)
+}
+
+// StorySubmitURLLabel says "Link (optional)"
+// in the language of msgs.
+func (msgs Messages) StorySubmitURLLabel() string {
+	return Catalog.Format(msgs.locale, "storySubmitURLLabel", nil)
+}
+
+// StorySubmitTextLabel says "Text (optional)"
+// in the language the app shows.
+func StorySubmitTextLabel() string {
+	return Catalog.Say("storySubmitTextLabel", nil)
+}
+
+// StorySubmitTextLabel says "Text (optional)"
+// in the language of msgs.
+func (msgs Messages) StorySubmitTextLabel() string {
+	return Catalog.Format(msgs.locale, "storySubmitTextLabel", nil)
+}
+
+// StorySubmitHint says "Titles can be up to 80 characters. Leave the link blank to post an Ask HN text post; with a link, text is optional."
+// in the language the app shows.
+func StorySubmitHint() string {
+	return Catalog.Say("storySubmitHint", nil)
+}
+
+// StorySubmitHint says "Titles can be up to 80 characters. Leave the link blank to post an Ask HN text post; with a link, text is optional."
+// in the language of msgs.
+func (msgs Messages) StorySubmitHint() string {
+	return Catalog.Format(msgs.locale, "storySubmitHint", nil)
+}
+
+// StorySubmitTitlePlaceholder says "Title your story"
+// in the language the app shows.
+func StorySubmitTitlePlaceholder() string {
+	return Catalog.Say("storySubmitTitlePlaceholder", nil)
+}
+
+// StorySubmitTitlePlaceholder says "Title your story"
+// in the language of msgs.
+func (msgs Messages) StorySubmitTitlePlaceholder() string {
+	return Catalog.Format(msgs.locale, "storySubmitTitlePlaceholder", nil)
+}
+
+// StorySubmitURLPlaceholder says "Link (optional)"
+// in the language the app shows.
+func StorySubmitURLPlaceholder() string {
+	return Catalog.Say("storySubmitURLPlaceholder", nil)
+}
+
+// StorySubmitURLPlaceholder says "Link (optional)"
+// in the language of msgs.
+func (msgs Messages) StorySubmitURLPlaceholder() string {
+	return Catalog.Format(msgs.locale, "storySubmitURLPlaceholder", nil)
+}
+
+// StorySubmitTextPlaceholder says "Text (optional), shown at the top of the discussion"
+// in the language the app shows.
+func StorySubmitTextPlaceholder() string {
+	return Catalog.Say("storySubmitTextPlaceholder", nil)
+}
+
+// StorySubmitTextPlaceholder says "Text (optional), shown at the top of the discussion"
+// in the language of msgs.
+func (msgs Messages) StorySubmitTextPlaceholder() string {
+	return Catalog.Format(msgs.locale, "storySubmitTextPlaceholder", nil)
+}
+
+// StorySubmitTitleRequired says "Enter a title."
+// in the language the app shows.
+func StorySubmitTitleRequired() string {
+	return Catalog.Say("storySubmitTitleRequired", nil)
+}
+
+// StorySubmitTitleRequired says "Enter a title."
+// in the language of msgs.
+func (msgs Messages) StorySubmitTitleRequired() string {
+	return Catalog.Format(msgs.locale, "storySubmitTitleRequired", nil)
+}
+
+// StorySubmitTitleTooLong says "Titles can be at most 80 characters."
+// in the language the app shows.
+func StorySubmitTitleTooLong() string {
+	return Catalog.Say("storySubmitTitleTooLong", nil)
+}
+
+// StorySubmitTitleTooLong says "Titles can be at most 80 characters."
+// in the language of msgs.
+func (msgs Messages) StorySubmitTitleTooLong() string {
+	return Catalog.Format(msgs.locale, "storySubmitTitleTooLong", nil)
+}
+
+// StorySubmitTargetRequired says "Add a link, or write some text for an Ask HN post."
+// in the language the app shows.
+func StorySubmitTargetRequired() string {
+	return Catalog.Say("storySubmitTargetRequired", nil)
+}
+
+// StorySubmitTargetRequired says "Add a link, or write some text for an Ask HN post."
+// in the language of msgs.
+func (msgs Messages) StorySubmitTargetRequired() string {
+	return Catalog.Format(msgs.locale, "storySubmitTargetRequired", nil)
+}
+
+// StorySubmitRejected says "Hacker News didn't accept this story. Check the title and link, then try again."
+// in the language the app shows.
+func StorySubmitRejected() string {
+	return Catalog.Say("storySubmitRejected", nil)
+}
+
+// StorySubmitRejected says "Hacker News didn't accept this story. Check the title and link, then try again."
+// in the language of msgs.
+func (msgs Messages) StorySubmitRejected() string {
+	return Catalog.Format(msgs.locale, "storySubmitRejected", nil)
+}
+
+// StorySubmitFailed says "Couldn't submit your story. Your draft is still here; try again."
+// in the language the app shows.
+func StorySubmitFailed() string {
+	return Catalog.Say("storySubmitFailed", nil)
+}
+
+// StorySubmitFailed says "Couldn't submit your story. Your draft is still here; try again."
+// in the language of msgs.
+func (msgs Messages) StorySubmitFailed() string {
+	return Catalog.Format(msgs.locale, "storySubmitFailed", nil)
+}
+
+// StorySubmitted says "Story submitted."
+// in the language the app shows.
+func StorySubmitted() string {
+	return Catalog.Say("storySubmitted", nil)
+}
+
+// StorySubmitted says "Story submitted."
+// in the language of msgs.
+func (msgs Messages) StorySubmitted() string {
+	return Catalog.Format(msgs.locale, "storySubmitted", nil)
+}
+
+// StorySubmitButton says "Submit"
+// in the language the app shows.
+func StorySubmitButton() string {
+	return Catalog.Say("storySubmitButton", nil)
+}
+
+// StorySubmitButton says "Submit"
+// in the language of msgs.
+func (msgs Messages) StorySubmitButton() string {
+	return Catalog.Format(msgs.locale, "storySubmitButton", nil)
 }
 
 // StoryShareUnavailable says "Sharing isn't available here."

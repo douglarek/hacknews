@@ -282,6 +282,41 @@ func (m *activityModel) removeItem(itemID int) {
 	m.items.Set(remaining)
 }
 
+// Prepend puts a just-submitted story at the top of a loaded list. It
+// reports false when the list is not ready and cannot show it yet.
+func (m *activityModel) Prepend(item hnweb.ActivityItem) bool {
+	if m.closed || item.ID <= 0 || m.status.Peek() != activityReady {
+		return false
+	}
+	items := m.items.Peek()
+	for _, existing := range items {
+		if existing.ID == item.ID {
+			return true
+		}
+	}
+	next := make([]hnweb.ActivityItem, 0, len(items)+1)
+	next = append(next, item)
+	next = append(next, items...)
+	m.items.Set(next)
+	return true
+}
+
+// RefreshAfterSubmit asks a ready or failed list to load again when a
+// submission could not be inserted locally.
+func (m *activityModel) RefreshAfterSubmit() {
+	if m.closed {
+		return
+	}
+	switch m.status.Peek() {
+	case activityError:
+		m.Retry()
+	case activityReady:
+		if !m.refreshing.Peek() {
+			m.Refresh()
+		}
+	}
+}
+
 func (m *activityModel) toastRemoveError(c *ui.Context, err error) {
 	var message string
 	switch {

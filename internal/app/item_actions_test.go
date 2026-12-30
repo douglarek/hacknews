@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -527,5 +528,223 @@ func TestItemActionsMergeKeepsReplyAvailability(t *testing.T) {
 	}
 	if got := states[202]; got.Edit != "" || got.Delete != "" {
 		t.Errorf("comment 202 manage links = edit %q delete %q, want none", got.Edit, got.Delete)
+	}
+}
+
+func TestStoryFlagAndHideMenuActions(t *testing.T) {
+	a, session, story, _ := actionsFixture(t)
+	session.signIn("alice")
+	const (
+		flagLink   = "/flag?id=500&auth=story-flag"
+		unflagLink = "/flag?id=500&un=t&auth=story-flag"
+		hideLink   = "/hide?id=500&auth=story-hide"
+		unhideLink = "/hide?id=500&un=t&auth=story-hide"
+	)
+	var mu sync.Mutex
+	current := map[int]hnweb.ItemActions{
+		500: {VoteUp: storyVoteUpLink, Flag: flagLink, Hide: hideLink},
+		501: {VoteUp: commentVoteUpLink},
+	}
+	session.serveActions(
+		func(_ context.Context, _ []*http.Cookie, itemID int) (map[int]hnweb.ItemActions, error) {
+			if itemID != story.ID {
+				t.Errorf("prefetch asked for item %d, want the story page", itemID)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			return maps.Clone(current), nil
+		},
+		func(_ context.Context, _ []*http.Cookie, link, _ string) (map[int]hnweb.ItemActions, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			state := current[story.ID]
+			switch link {
+			case flagLink:
+				state.Flag, state.Unflag = "", unflagLink
+			case unflagLink:
+				state.Unflag, state.Flag = "", flagLink
+			case hideLink:
+				state.Hide, state.Unhide = "", unhideLink
+			case unhideLink:
+				state.Unhide, state.Hide = "", hideLink
+			default:
+				t.Errorf("unexpected story action link %q", link)
+			}
+			current[story.ID] = state
+			return map[int]hnweb.ItemActions{story.ID: state}, nil
+		},
+	)
+	tt := openActionsStory(t, a, story)
+	if err := tt.Click(locales.ActionMoreStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "flag and hide items in the story menu", func() bool {
+		menu := tt.Menu()
+		return slices.Contains(menu, locales.ActionFlagStory()) && slices.Contains(menu, locales.ActionHideStory())
+	})
+	if err := tt.ChooseMenuItem(locales.ActionFlagStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "flag toast", func() bool { return tt.HasText(locales.ActionFlaggedNotice()) })
+
+	if err := tt.Click(locales.ActionMoreStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "unflag item", func() bool { return slices.Contains(tt.Menu(), locales.ActionUnflagStory()) })
+	if err := tt.ChooseMenuItem(locales.ActionUnflagStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "unflag toast", func() bool { return tt.HasText(locales.ActionUnflaggedNotice()) })
+
+	if err := tt.Click(locales.ActionMoreStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "hide item", func() bool { return slices.Contains(tt.Menu(), locales.ActionHideStory()) })
+	if err := tt.ChooseMenuItem(locales.ActionHideStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "hide toast", func() bool { return tt.HasText(locales.ActionHiddenNotice()) })
+
+	if err := tt.Click(locales.ActionMoreStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "unhide item", func() bool { return slices.Contains(tt.Menu(), locales.ActionUnhideStory()) })
+	if err := tt.ChooseMenuItem(locales.ActionUnhideStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "unhide toast", func() bool { return tt.HasText(locales.ActionUnhiddenNotice()) })
+
+	_, perform := session.actionStateCallsSnapshot()
+	if len(perform) != 4 {
+		t.Fatalf("perform calls = %+v, want flag, unflag, hide and unhide", perform)
+	}
+	for i, want := range []string{flagLink, unflagLink, hideLink, unhideLink} {
+		if perform[i].Link != want {
+			t.Errorf("perform call %d = %q, want %q", i, perform[i].Link, want)
+		}
+		if perform[i].Referer != hnweb.DefaultBaseURL+"/item?id=500" {
+			t.Errorf("perform call %d referer = %q", i, perform[i].Referer)
+		}
+	}
+}
+
+func TestStoryMenuHidesUnavailableFlagAndHide(t *testing.T) {
+	a, session, story, _ := actionsFixture(t)
+	session.signIn("alice")
+	session.serveActions(
+		func(_ context.Context, _ []*http.Cookie, _ int) (map[int]hnweb.ItemActions, error) {
+			// A low-karma account's item page offers neither flag nor hide.
+			return map[int]hnweb.ItemActions{500: {}}, nil
+		},
+		nil,
+	)
+	tt := openActionsStory(t, a, story)
+	// The prefetch removes the optimistic upvote control, which tells us
+	// the empty action state has been merged before opening the menu.
+	waitFor(t, tt, "vote control removed when HN offers no vote", func() bool {
+		_, ok := tt.AccessNamed(locales.ActionUpvoteStory())
+		return !ok
+	})
+	if _, ok := tt.AccessNamed(locales.ActionDownvoteComment("bob")); ok {
+		t.Errorf("comment shows downvote without a Hacker News downvote link: %v", tt.AccessAll())
+	}
+	if err := tt.Click(locales.ActionMoreStory()); err != nil {
+		t.Fatal(err)
+	}
+	menu := tt.Menu()
+	for _, unwanted := range []string{
+		locales.ActionFlagStory(),
+		locales.ActionUnflagStory(),
+		locales.ActionHideStory(),
+		locales.ActionUnhideStory(),
+	} {
+		if slices.Contains(menu, unwanted) {
+			t.Errorf("story menu offers %q without a Hacker News link: %v", unwanted, menu)
+		}
+	}
+}
+
+func TestCommentDownvoteAndFlagActions(t *testing.T) {
+	a, session, story, _ := actionsFixture(t)
+	session.signIn("alice")
+	const (
+		downLink   = "/vote?id=501&how=down&auth=down"
+		undownLink = "/vote?id=501&how=un&auth=undown"
+		flagLink   = "/flag?id=501&auth=comment-flag"
+		unflagLink = "/flag?id=501&un=t&auth=comment-flag"
+	)
+	var mu sync.Mutex
+	current := map[int]hnweb.ItemActions{
+		500: {VoteUp: storyVoteUpLink},
+		501: {VoteUp: commentVoteUpLink, VoteDown: downLink, Flag: flagLink},
+	}
+	session.serveActions(
+		func(_ context.Context, _ []*http.Cookie, itemID int) (map[int]hnweb.ItemActions, error) {
+			if itemID != story.ID {
+				t.Errorf("prefetch asked for item %d, want the story page", itemID)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			return maps.Clone(current), nil
+		},
+		func(_ context.Context, _ []*http.Cookie, link, _ string) (map[int]hnweb.ItemActions, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			state := current[501]
+			switch link {
+			case downLink:
+				state.VoteDown, state.VoteUndown = "", undownLink
+			case undownLink:
+				state.VoteUndown, state.VoteDown = "", downLink
+			case flagLink:
+				state.Flag, state.Unflag = "", unflagLink
+			case unflagLink:
+				state.Unflag, state.Flag = "", flagLink
+			default:
+				t.Errorf("unexpected comment action link %q", link)
+			}
+			current[501] = state
+			return map[int]hnweb.ItemActions{501: state}, nil
+		},
+	)
+	tt := openActionsStory(t, a, story)
+	waitAccessNamed(t, tt, locales.ActionDownvoteComment("bob"))
+	if err := tt.Click(locales.ActionDownvoteComment("bob")); err != nil {
+		t.Fatal(err)
+	}
+	waitAccessNamed(t, tt, locales.ActionUndownComment("bob"))
+	if _, ok := tt.AccessNamed(locales.ActionUpvoteComment("bob")); ok {
+		t.Errorf("comment shows upvote while downvoted: %v", tt.AccessAll())
+	}
+	if err := tt.RightClick("bob"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "comment flag item", func() bool {
+		return slices.Contains(tt.Menu(), locales.ActionFlagComment())
+	})
+	if err := tt.ChooseMenuItem(locales.ActionFlagComment()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "comment flag toast", func() bool { return tt.HasText(locales.ActionFlaggedNotice()) })
+
+	if err := tt.RightClick("bob"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "comment unflag item", func() bool {
+		return slices.Contains(tt.Menu(), locales.ActionUnflagComment())
+	})
+	if err := tt.ChooseMenuItem(locales.ActionUnflagComment()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "comment unflag toast", func() bool { return tt.HasText(locales.ActionUnflaggedNotice()) })
+
+	_, perform := session.actionStateCallsSnapshot()
+	if len(perform) != 3 {
+		t.Fatalf("perform calls = %+v, want downvote, flag and unflag", perform)
+	}
+	for i, want := range []string{downLink, flagLink, unflagLink} {
+		if perform[i].Link != want {
+			t.Errorf("perform call %d = %q, want %q", i, perform[i].Link, want)
+		}
 	}
 }

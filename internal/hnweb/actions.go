@@ -24,6 +24,7 @@ var ErrRateLimited = errors.New("hnweb: rate limited")
 // use them as given rather than building action URLs themselves.
 type ItemActions struct {
 	VoteUp, VoteUn       string
+	VoteDown, VoteUndown string
 	Favorite, Unfavorite string
 	// FavoriteKnown is false when the page had no favorite link for the
 	// item. Hacker News shows a comment's favorite link on the comment's
@@ -41,6 +42,11 @@ type ItemActions struct {
 	// the page offers neither.
 	Edit   string
 	Delete string
+	// Flag and Unflag are Hacker News' flag controls for an item, when the
+	// session's standing lets it flag. Hide and Unhide are the story hide
+	// controls. The site renders only one state of each pair on a page.
+	Flag, Unflag string
+	Hide, Unhide string
 }
 
 // Voted reports whether the page shows an unvote link, which Hacker News
@@ -70,8 +76,52 @@ func (a ItemActions) FavoriteURL() string {
 // HasVote reports whether the page had a vote action for the item.
 func (a ItemActions) HasVote() bool { return a.VoteURL() != "" }
 
+// Downvoted reports whether the page shows an undown link, which Hacker
+// News renders for a comment the session has downvoted.
+func (a ItemActions) Downvoted() bool { return a.VoteUndown != "" }
+
+// DownvoteURL is the link that changes the comment's downvote state: the
+// undown link when it is already downvoted, otherwise the downvote link.
+func (a ItemActions) DownvoteURL() string {
+	if a.VoteUndown != "" {
+		return a.VoteUndown
+	}
+	return a.VoteDown
+}
+
+// HasDownvote reports whether the page had a downvote action for the item.
+func (a ItemActions) HasDownvote() bool { return a.DownvoteURL() != "" }
+
 // HasFavorite reports whether the page had a favorite action for the item.
 func (a ItemActions) HasFavorite() bool { return a.FavoriteURL() != "" }
+
+// Flagged reports whether the page shows an unflag link.
+func (a ItemActions) Flagged() bool { return a.Unflag != "" }
+
+// FlagURL is the link that changes the item's flag state.
+func (a ItemActions) FlagURL() string {
+	if a.Unflag != "" {
+		return a.Unflag
+	}
+	return a.Flag
+}
+
+// HasFlag reports whether the page had a flag action for the item.
+func (a ItemActions) HasFlag() bool { return a.FlagURL() != "" }
+
+// Hidden reports whether the page shows an un-hide link.
+func (a ItemActions) Hidden() bool { return a.Unhide != "" }
+
+// HideURL is the link that changes the story's hidden state.
+func (a ItemActions) HideURL() string {
+	if a.Unhide != "" {
+		return a.Unhide
+	}
+	return a.Hide
+}
+
+// HasHide reports whether the page had a hide action for the item.
+func (a ItemActions) HasHide() bool { return a.HideURL() != "" }
 
 // ItemActionStates reads the item page for one story or comment and returns
 // the vote and favorite actions it renders for each item on that page. It
@@ -110,7 +160,7 @@ func (s *Session) ItemActionStates(ctx context.Context, itemID int) (map[int]Ite
 // It returns the action states of the page Hacker News redirected to, when
 // that page is a readable item page; otherwise it returns an empty map and
 // success, and the caller can ask for the item page again to confirm what
-// changed. Only same-origin vote and favorite links are accepted.
+// changed. Only same-origin vote, favorite, flag and hide links are accepted.
 func (s *Session) PerformAction(ctx context.Context, link, referer string) (map[int]ItemActions, error) {
 	target, err := s.actionURL(link)
 	if err != nil {
@@ -137,7 +187,7 @@ func (s *Session) PerformAction(ctx context.Context, link, referer string) (map[
 }
 
 // actionURL validates an action link and resolves it against the site. It
-// accepts only Hacker News' vote and favorite endpoints.
+// accepts only Hacker News' vote, favorite, flag and hide endpoints.
 func (s *Session) actionURL(link string) (string, error) {
 	base, err := url.Parse(s.client.baseURL.String())
 	if err != nil {
@@ -152,7 +202,7 @@ func (s *Session) actionURL(link string) (string, error) {
 		return "", errors.New("hnweb: action link leaves Hacker News")
 	}
 	switch u.Path {
-	case "/vote", "/fave":
+	case "/vote", "/fave", "/flag", "/unflag", "/hide", "/unhide":
 	default:
 		return "", fmt.Errorf("hnweb: action link has unsupported path %q", u.Path)
 	}
@@ -253,6 +303,10 @@ func parseItemActions(pageURL *url.URL, body []byte) (map[int]ItemActions, bool,
 			parseVoteLink(n, u, states)
 		case "/fave":
 			parseFavoriteLink(n, u, states)
+		case "/flag", "/unflag":
+			parseFlagLink(n, u, states)
+		case "/hide", "/unhide":
+			parseHideLink(n, u, states)
 		case "/reply":
 			if id, ok := actionItemID(u); ok {
 				entry := states[id]
@@ -316,14 +370,26 @@ func parseVoteLink(anchor *html.Node, u *url.URL, states map[int]ItemActions) {
 			how = "un"
 		case strings.HasPrefix(anchorID, "up_"):
 			how = "up"
+		case strings.HasPrefix(anchorID, "down_"):
+			how = "down"
 		}
 	}
 	entry := states[id]
 	switch how {
 	case "up":
 		entry.VoteUp = u.RequestURI()
+	case "down":
+		entry.VoteDown = u.RequestURI()
+	case "undown":
+		entry.VoteUndown = u.RequestURI()
 	case "un":
-		entry.VoteUn = u.RequestURI()
+		// Hacker News uses how=un for both an upvote and a downvote's
+		// undo link; the link text says which one it undoes.
+		if strings.Contains(compactActionText(nodeText(anchor)), "undown") {
+			entry.VoteUndown = u.RequestURI()
+		} else {
+			entry.VoteUn = u.RequestURI()
+		}
 	default:
 		return
 	}
@@ -346,8 +412,8 @@ func parseFavoriteLink(anchor *html.Node, u *url.URL, states map[int]ItemActions
 	anchorID := strings.ToLower(attrValue(anchor, "id"))
 	// Hacker News writes the reverse link as "un-favorite" in some places.
 	// Compare the words without separators so both spellings count.
-	compactText := strings.NewReplacer("-", "", " ", "", "_", "").Replace(text)
-	compactID := strings.NewReplacer("-", "", " ", "", "_", "").Replace(anchorID)
+	compactText := compactActionText(text)
+	compactID := compactActionText(anchorID)
 	unfavorite := un == "t" || un == "1" || un == "true" ||
 		strings.HasPrefix(how, "un") ||
 		strings.Contains(compactID, "unfave") ||
@@ -358,6 +424,47 @@ func parseFavoriteLink(anchor *html.Node, u *url.URL, states map[int]ItemActions
 		entry.Favorite = u.RequestURI()
 	}
 	states[id] = entry
+}
+
+func parseFlagLink(anchor *html.Node, u *url.URL, states map[int]ItemActions) {
+	id, ok := actionItemID(u)
+	if !ok {
+		return
+	}
+	entry := states[id]
+	text := compactActionText(nodeText(anchor))
+	unflag := u.Path == "/unflag" || queryUnset(u) || strings.Contains(text, "unflag")
+	if unflag {
+		entry.Unflag = u.RequestURI()
+	} else {
+		entry.Flag = u.RequestURI()
+	}
+	states[id] = entry
+}
+
+func parseHideLink(anchor *html.Node, u *url.URL, states map[int]ItemActions) {
+	id, ok := actionItemID(u)
+	if !ok {
+		return
+	}
+	entry := states[id]
+	text := compactActionText(nodeText(anchor))
+	unhide := u.Path == "/unhide" || queryUnset(u) || strings.Contains(text, "unhide")
+	if unhide {
+		entry.Unhide = u.RequestURI()
+	} else {
+		entry.Hide = u.RequestURI()
+	}
+	states[id] = entry
+}
+
+func queryUnset(u *url.URL) bool {
+	un := strings.ToLower(strings.TrimSpace(u.Query().Get("un")))
+	return un == "t" || un == "1" || un == "true"
+}
+
+func compactActionText(s string) string {
+	return strings.NewReplacer("-", "", " ", "", "_", "").Replace(strings.ToLower(strings.TrimSpace(s)))
 }
 
 func actionItemID(u *url.URL) (int, bool) {

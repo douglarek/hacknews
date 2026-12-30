@@ -24,7 +24,10 @@ type itemActionKind uint8
 
 const (
 	itemActionVote itemActionKind = iota
+	itemActionDownvote
 	itemActionFavorite
+	itemActionFlag
+	itemActionHide
 )
 
 type itemActionKey struct {
@@ -184,6 +187,18 @@ func (m *itemActionsModel) ToggleFavorite(c *ui.Context, itemID int) {
 	m.act(c, itemID, itemActionFavorite)
 }
 
+func (m *itemActionsModel) ToggleDownvote(c *ui.Context, itemID int) {
+	m.act(c, itemID, itemActionDownvote)
+}
+
+func (m *itemActionsModel) ToggleFlag(c *ui.Context, itemID int) {
+	m.act(c, itemID, itemActionFlag)
+}
+
+func (m *itemActionsModel) ToggleHide(c *ui.Context, itemID int) {
+	m.act(c, itemID, itemActionHide)
+}
+
 func (m *itemActionsModel) act(c *ui.Context, itemID int, kind itemActionKind) {
 	if c == nil || itemID <= 0 {
 		return
@@ -200,17 +215,9 @@ func (m *itemActionsModel) act(c *ui.Context, itemID int, kind itemActionKind) {
 	m.setPending(key, true)
 	current, known := m.states.Peek()[itemID]
 	if known {
-		switch kind {
-		case itemActionVote:
-			if current.HasVote() {
-				m.perform(c, cookies, itemID, kind, current.VoteURL(), !current.Voted(), key)
-				return
-			}
-		case itemActionFavorite:
-			if current.FavoriteKnown && current.HasFavorite() {
-				m.perform(c, cookies, itemID, kind, current.FavoriteURL(), !current.Favorited(), key)
-				return
-			}
+		if link, ok := actionToggleLink(kind, current); ok {
+			m.perform(c, cookies, itemID, kind, link, actionToggleDesired(kind, current), key)
+			return
 		}
 	}
 	// The story page had no link for this item (a comment beyond its first
@@ -228,38 +235,74 @@ func (m *itemActionsModel) act(c *ui.Context, itemID int, kind itemActionKind) {
 			}
 			m.merge(fetched, false)
 			state := m.states.Peek()[itemID]
-			switch kind {
-			case itemActionVote:
-				if !state.HasVote() {
-					m.clearPending(key)
-					m.toastError(c, kind, errors.New("action unavailable"))
-					return
-				}
-				if state.Voted() {
-					// The first look at an unknown item shows that it is
-					// already upvoted; keep it that way instead of
-					// unvoting on a first tap.
-					m.clearPending(key)
-					return
-				}
-				m.perform(c, cookies, itemID, kind, state.VoteURL(), true, key)
-			case itemActionFavorite:
-				if !state.HasFavorite() {
-					m.clearPending(key)
-					m.toastError(c, kind, errors.New("action unavailable"))
-					return
-				}
-				if state.Favorited() {
-					// As above: the first look finds the comment already
-					// favorited, so show that state and let a second tap
-					// unfavorite it.
-					m.clearPending(key)
-					return
-				}
-				m.perform(c, cookies, itemID, kind, state.FavoriteURL(), true, key)
+			link, ok := actionToggleLink(kind, state)
+			if !ok {
+				m.clearPending(key)
+				m.toastError(c, kind, errors.New("action unavailable"))
+				return
 			}
+			if !actionToggleDesired(kind, state) {
+				// The first look at an unknown item found it already in
+				// the state a tap would ask for; keep it that way instead
+				// of undoing it on the first tap.
+				m.clearPending(key)
+				return
+			}
+			m.perform(c, cookies, itemID, kind, link, true, key)
 		})
 	}()
+}
+
+// actionToggleLink returns the link that changes the item's state in kind,
+// when the page offered one.
+func actionToggleLink(kind itemActionKind, state hnweb.ItemActions) (string, bool) {
+	switch kind {
+	case itemActionVote:
+		if !state.HasVote() {
+			return "", false
+		}
+		return state.VoteURL(), true
+	case itemActionDownvote:
+		if !state.HasDownvote() {
+			return "", false
+		}
+		return state.DownvoteURL(), true
+	case itemActionFavorite:
+		if !state.FavoriteKnown || !state.HasFavorite() {
+			return "", false
+		}
+		return state.FavoriteURL(), true
+	case itemActionFlag:
+		if !state.HasFlag() {
+			return "", false
+		}
+		return state.FlagURL(), true
+	case itemActionHide:
+		if !state.HasHide() {
+			return "", false
+		}
+		return state.HideURL(), true
+	default:
+		return "", false
+	}
+}
+
+// actionToggleDesired is the state a toggle from state would ask for.
+func actionToggleDesired(kind itemActionKind, state hnweb.ItemActions) bool {
+	switch kind {
+	case itemActionVote:
+		return !state.Voted()
+	case itemActionDownvote:
+		return !state.Downvoted()
+	case itemActionFavorite:
+		return !state.Favorited()
+	case itemActionFlag:
+		return !state.Flagged()
+	case itemActionHide:
+		return !state.Hidden()
+	default:
+		return false
+	}
 }
 
 func (m *itemActionsModel) perform(c *ui.Context, cookies []*http.Cookie, itemID int, kind itemActionKind, link string, desired bool, key itemActionKey) {
@@ -292,6 +335,7 @@ func (m *itemActionsModel) perform(c *ui.Context, cookies []*http.Cookie, itemID
 				return
 			}
 			m.clearPending(key)
+			m.toastApplied(c, kind, desired)
 			if m.onApplied != nil {
 				m.onApplied(c, itemID, kind, desired)
 			}
@@ -306,13 +350,45 @@ func actionStateReached(kind itemActionKind, state hnweb.ItemActions, desired bo
 			return state.Voted()
 		}
 		return state.HasVote() && !state.Voted()
+	case itemActionDownvote:
+		if desired {
+			return state.Downvoted()
+		}
+		return state.HasDownvote() && !state.Downvoted()
 	case itemActionFavorite:
 		if desired {
 			return state.Favorited()
 		}
 		return state.HasFavorite() && !state.Favorited()
+	case itemActionFlag:
+		if desired {
+			return state.Flagged()
+		}
+		return state.HasFlag() && !state.Flagged()
+	case itemActionHide:
+		if desired {
+			return state.Hidden()
+		}
+		return state.HasHide() && !state.Hidden()
 	default:
 		return false
+	}
+}
+
+func (m *itemActionsModel) toastApplied(c *ui.Context, kind itemActionKind, desired bool) {
+	switch kind {
+	case itemActionFlag:
+		if desired {
+			appToast(c, toastKindSuccess, locales.ActionFlaggedNotice())
+		} else {
+			appToast(c, toastKindSuccess, locales.ActionUnflaggedNotice())
+		}
+	case itemActionHide:
+		if desired {
+			appToast(c, toastKindSuccess, locales.ActionHiddenNotice())
+		} else {
+			appToast(c, toastKindSuccess, locales.ActionUnhiddenNotice())
+		}
 	}
 }
 
@@ -325,8 +401,20 @@ func (m *itemActionsModel) toastError(c *ui.Context, kind itemActionKind, err er
 		message = locales.ActionRateLimited()
 	case errors.Is(err, errActionNotApplied) && kind == itemActionVote:
 		message = locales.ActionVoteNotApplied()
+	case errors.Is(err, errActionNotApplied) && kind == itemActionDownvote:
+		message = locales.ActionDownvoteNotApplied()
+	case errors.Is(err, errActionNotApplied) && kind == itemActionFlag:
+		message = locales.ActionFlagNotApplied()
+	case errors.Is(err, errActionNotApplied) && kind == itemActionHide:
+		message = locales.ActionHideNotApplied()
 	case kind == itemActionVote:
 		message = locales.ActionUpvoteFailed()
+	case kind == itemActionDownvote:
+		message = locales.ActionDownvoteFailed()
+	case kind == itemActionFlag:
+		message = locales.ActionFlagFailed()
+	case kind == itemActionHide:
+		message = locales.ActionHideFailed()
 	default:
 		message = locales.ActionFavoriteFailed()
 	}
