@@ -2246,6 +2246,18 @@ func (msgs Messages) CommentEditLoading() string {
 	return Catalog.Format(msgs.locale, "commentEditLoading", nil)
 }
 
+// CommentSyncing says "Syncing…"
+// in the language the app shows.
+func CommentSyncing() string {
+	return Catalog.Say("commentSyncing", nil)
+}
+
+// CommentSyncing says "Syncing…"
+// in the language of msgs.
+func (msgs Messages) CommentSyncing() string {
+	return Catalog.Format(msgs.locale, "commentSyncing", nil)
+}
+
 // CommentEditUnavailable says "Hacker News no longer allows editing this comment. It may be too old."
 // in the language the app shows.
 func CommentEditUnavailable() string {

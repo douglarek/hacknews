@@ -193,6 +193,7 @@
   "commentPostFailed": "Couldn't post your comment. Your draft is still here; try again.",
   "commentUnavailable": "Hacker News didn't offer a reply form for this item. It may no longer accept comments.",
   "commentEditLoading": "Loading comment…",
+  "commentSyncing": "Syncing…",
   "commentEditUnavailable": "Hacker News no longer allows editing this comment. It may be too old.",
   "commentEditFailed": "The edit didn't go through. Your draft is still here; try again.",
   "commentDeleteTitle": "Delete this comment?",

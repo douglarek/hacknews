@@ -68,6 +68,7 @@ func (m *commentDeleter) Confirm(c *ui.Context) {
 				return
 			}
 			appToast(c, toastKindInfo, locales.CommentDeletedNotice())
+			m.detail.applyCommentDeleted(target.id)
 			m.detail.compensateDeletedComment(c, target.id)
 		})
 	}()

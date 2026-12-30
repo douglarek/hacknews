@@ -220,7 +220,7 @@ func (m *commentComposer) Submit(c *ui.Context) {
 				if target.edit {
 					m.detail.applyCommentEdit(c, target.parent, text)
 				} else {
-					m.detail.compensateNewComment(c, target.parent, oldKids)
+					m.detail.applyPostedComment(c, target.parent, m.app.account.state.Peek().username, text, oldKids)
 				}
 			}
 		})

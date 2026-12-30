@@ -183,6 +183,17 @@ func (d *storyDetail) storyFavoriteButton(story hn.Item, c *ui.Context, style s.
 // body, where Hacker News puts its reply link, so the comment header keeps
 // its existing set of icons.
 func (d *storyDetail) commentActionRow(n *commentNode) {
+	if n.local {
+		ui.Row().Style(commentActionRowStyle).Children(func() {
+			ui.Spinner().Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.TextMuted))
+			ui.Text(locales.CommentSyncing()).Style(
+				s.FontSize(12.5),
+				s.FontWeight(s.Medium),
+				s.TextColor(s.Palette.TextMuted),
+			)
+		})
+		return
+	}
 	c := ui.Current()
 	ui.Show(func() bool {
 		return activitySignedIn(d.app.account.state.Get()) &&

@@ -61,6 +61,10 @@ type commentNode struct {
 	// rebuilds its author line, body and reply count.
 	rev *ui.Signal[int]
 
+	// local marks a comment shown optimistically before the read API
+	// returns it. Its actions and menu wait for the real comment.
+	local bool
+
 	shown   int
 	loading bool
 }
@@ -314,7 +318,7 @@ func (s *threadStore) refreshable() []int {
 			continue
 		}
 		n, ok := s.nodes[row.ID]
-		if !ok || n.status.Peek() == commentLoading {
+		if !ok || n.local || n.status.Peek() == commentLoading {
 			continue
 		}
 		seen[row.ID] = true

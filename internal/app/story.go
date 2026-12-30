@@ -69,9 +69,12 @@ type storyDetail struct {
 	// pendingEdits keeps the reader's edit preview on screen until the
 	// read API returns the new text. editGen and voteGen make late
 	// compensation results from an older write harmless.
-	pendingEdits map[int]pendingEdit
-	editGen      int
-	voteGen      int
+	pendingEdits   map[int]pendingEdit
+	pendingDeletes map[int]bool
+	pendingPosts   map[int]pendingPost
+	editGen        int
+	voteGen        int
+	localCommentID int
 
 	// freshRetryDelays overrides the read-compensation backoff in tests.
 	freshRetryDelays []time.Duration
@@ -118,6 +121,8 @@ func newStoryDetail(a *App, tab *feedTab, story hn.Item) *storyDetail {
 		translationRev: ui.NewSignal(0),
 		actions:        newItemActionsModel(a.account.session, story.ID),
 		pendingEdits:   make(map[int]pendingEdit),
+		pendingDeletes: make(map[int]bool),
+		pendingPosts:   make(map[int]pendingPost),
 	}
 	d.composer = newCommentComposer(a, d, story.ID)
 	d.deleter = newCommentDeleter(a, d, story.ID)

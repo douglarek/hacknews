@@ -567,7 +567,7 @@ func TestDeleteOwnCommentFailureShowsToast(t *testing.T) {
 	waitAccessNamed(t, tt, locales.ActionDeleteComment())
 }
 
-func TestDeleteCompensationWaitsForDeletion(t *testing.T) {
+func TestDeleteIsImmediateAndSurvivesStaleRefresh(t *testing.T) {
 	a, api, session, story, comment := commentManageFixture(t, "alice")
 	session.signIn("alice")
 	session.serveActions(
@@ -608,36 +608,50 @@ func TestDeleteCompensationWaitsForDeletion(t *testing.T) {
 	waitFor(t, tt, "delete notice", func() bool {
 		return tt.HasText(locales.CommentDeletedNotice())
 	})
+	waitFor(t, tt, "comment hidden immediately", func() bool {
+		n := d.store.nodes[comment.ID]
+		return n != nil && n.item.Deleted && !tt.HasText("Original comment.")
+	})
+	if !d.pendingDeletes[comment.ID] {
+		t.Error("deleted comment is not waiting for read-API confirmation")
+	}
 	waitFor(t, tt, "deleted comment polled", func() bool {
 		return api.freshItemCallCount(comment.ID) > 0
 	})
-	if !tt.HasText("Original comment.") {
-		t.Error("the comment disappeared before the read API reported it deleted")
-	}
-	if n := d.store.nodes[comment.ID]; n == nil || n.item.Deleted {
-		t.Fatalf("comment node = %+v, want it still present and not yet marked deleted", n)
-	}
 	if got := api.freshItemCallCount(story.ID); got != 0 {
 		t.Errorf("story refreshed %d times before the deletion reached the read API", got)
 	}
 
+	d.refresh()
+	waitFor(t, tt, "manual refresh while the read API is stale", func() bool {
+		return api.freshItemCallCount(story.ID) > 0 && !d.refreshing.Peek()
+	})
+	if tt.HasText("Original comment.") || tt.HasText(locales.CommentDeleted()) {
+		t.Errorf("a stale refresh restored the deleted comment: %v", tt.Texts())
+	}
+	if !d.pendingDeletes[comment.ID] {
+		t.Error("the deleted comment stopped waiting after a stale refresh")
+	}
+
+	freshBefore := api.freshItemCallCount(story.ID)
 	deleted := comment
 	deleted.Deleted = true
 	deleted.Text = ""
+	deleted.By = ""
 	api.addItems(deleted)
 	waitFor(t, tt, "deletion reaches the read API", func() bool {
-		n := d.store.nodes[comment.ID]
-		return n != nil && n.item.Deleted
+		_, pending := d.pendingDeletes[comment.ID]
+		return !pending && !d.refreshing.Peek()
 	})
 	waitFor(t, tt, "quiet story refresh after deletion", func() bool {
-		return api.freshItemCallCount(story.ID) > 0 && !d.refreshing.Peek()
+		return api.freshItemCallCount(story.ID) > freshBefore && !d.refreshing.Peek()
 	})
 	tt.Frame()
 	if tt.HasText("Original comment.") || tt.HasText(locales.CommentDeleted()) {
 		t.Errorf("a deleted leaf comment is still shown: %v", tt.Texts())
 	}
-	if tt.HasText(locales.StoryRefreshed()) {
-		t.Errorf("the delete refresh toast competed with the delete notice: %v", tt.Texts())
+	if n := d.store.nodes[comment.ID]; n != nil && !n.item.Deleted {
+		t.Errorf("comment node after confirmation = %+v, want it deleted", n)
 	}
 }
 

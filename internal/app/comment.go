@@ -182,7 +182,7 @@ func (d *storyDetail) commentHeader(n *commentNode) {
 		}
 		ui.Box().Style(s.Grow(1))
 
-		if tr.canTranslate && !n.item.Deleted && !n.item.Dead {
+		if tr.canTranslate && !n.item.Deleted && !n.item.Dead && !n.local {
 			translationButton(
 				iconButtonStyle,
 				tr.phase,
@@ -191,14 +191,19 @@ func (d *storyDetail) commentHeader(n *commentNode) {
 				func() { d.commentTranslationAction(n) },
 			)
 		}
-		if len(n.item.Kids) > 0 && !(d.focused && n.id == d.focusRootID) {
+		if !n.local && len(n.item.Kids) > 0 && !(d.focused && n.id == d.focusRootID) {
 			iconAction(iconFocus, locales.ActionFocusByAuthor(author), func() {
 				d.app.openFocus(d, n)
 			})
 		}
-		collapseButton(d, n)
+		if !n.local {
+			collapseButton(d, n)
+		}
 	})
 
+	if n.local {
+		return
+	}
 	header.ContextMenu(func(m *ui.Menu) {
 		m.Item(locales.ActionOpenOnHN()).OnClick(func() {
 			d.app.openExternal(c, n.item.HackerNewsURL(), d.linkSourceForComment(d.story.Peek(), n,

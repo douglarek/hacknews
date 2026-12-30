@@ -184,6 +184,7 @@
   "commentPostFailed": "评论发布失败，草稿已保留，请重试。",
   "commentUnavailable": "Hacker News 没有提供这条内容的回复表单，可能已关闭评论。",
   "commentEditLoading": "正在加载评论…",
+  "commentSyncing": "正在同步…",
   "commentEditUnavailable": "Hacker News 已不允许编辑这条评论（可能超过时限）。",
   "commentEditFailed": "编辑评论失败，草稿已保留，请重试。",
   "commentDeleteTitle": "删除这条评论？",

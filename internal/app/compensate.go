@@ -46,11 +46,7 @@ func waitForFreshItem(ctx context.Context, api API, id int, ready func(hn.Item) 
 	}
 	for attempt := 0; ; attempt++ {
 		if attempt > 0 {
-			delay := delays[len(delays)-1]
-			if attempt-1 < len(delays) {
-				delay = delays[attempt-1]
-			}
-			if !waitForCompensation(ctx, delay) {
+			if !waitForCompensation(ctx, compensationDelay(attempt, delays)) {
 				return hn.Item{}, false
 			}
 		}
@@ -62,6 +58,16 @@ func waitForFreshItem(ctx context.Context, api API, id int, ready func(hn.Item) 
 			return hn.Item{}, false
 		}
 	}
+}
+
+func compensationDelay(attempt int, delays []time.Duration) time.Duration {
+	if len(delays) == 0 {
+		delays = freshItemRetryDelays
+	}
+	if attempt-1 < len(delays) {
+		return delays[attempt-1]
+	}
+	return delays[len(delays)-1]
 }
 
 func waitForCompensation(ctx context.Context, delay time.Duration) bool {
@@ -214,6 +220,19 @@ func (d *storyDetail) applyCommentItem(commentID int, item hn.Item) {
 	if s == nil || s.closed {
 		return
 	}
+	if d.pendingDeletes[commentID] {
+		if item.Deleted {
+			delete(d.pendingDeletes, commentID)
+		} else {
+			item.Deleted = true
+			item.Text = ""
+			item.By = ""
+		}
+	}
+	if item.Deleted {
+		delete(d.pendingEdits, commentID)
+	}
+	item.Kids = d.keepPendingPosts(item.ID, item.Kids)
 	n, ok := s.nodes[commentID]
 	if !ok || n.status.Peek() != commentReady || sameItem(n.item, item) {
 		return
@@ -252,6 +271,7 @@ func (d *storyDetail) applyStoryItem(item hn.Item) {
 	if d == nil || item.ID != d.story.Peek().ID {
 		return
 	}
+	item.Kids = d.keepPendingPosts(item.ID, item.Kids)
 	d.story.Set(item)
 	route, ok := d.app.stories[item.ID]
 	if !ok || route.tab == nil {

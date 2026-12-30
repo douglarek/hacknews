@@ -135,6 +135,7 @@ func (d *storyDetail) applyRefresh(fresh hn.Item, storyErr error, comments []ref
 		}
 		return
 	}
+	fresh.Kids = d.keepPendingPosts(fresh.ID, fresh.Kids)
 	oldStory := d.story.Peek()
 	newIDs := make(map[int]bool)
 	if d.focusRootID == 0 {
@@ -164,6 +165,17 @@ func (d *storyDetail) applyRefresh(fresh hn.Item, storyErr error, comments []ref
 			failed++
 			continue
 		}
+		if d.pendingDeletes[fetched.id] {
+			if fetched.item.Deleted {
+				delete(d.pendingDeletes, fetched.id)
+			} else {
+				// The read API still returns the pre-delete item; keep the
+				// local deleted leaf or placeholder until it catches up.
+				fetched.item.Deleted = true
+				fetched.item.Text = ""
+				fetched.item.By = ""
+			}
+		}
 		if pending, ok := d.pendingEdits[fetched.id]; ok {
 			if fetched.item.Deleted || editTextReady(fetched.item.Text, pending.base, pending.plain) {
 				delete(d.pendingEdits, fetched.id)
@@ -173,6 +185,7 @@ func (d *storyDetail) applyRefresh(fresh hn.Item, storyErr error, comments []ref
 				fetched.item.Text = pending.preview
 			}
 		}
+		fetched.item.Kids = d.keepPendingPosts(fetched.id, fetched.item.Kids)
 		if wasReady && sameItem(n.item, fetched.item) {
 			// Nothing changed: leave the mounted row and its signals alone.
 			continue
