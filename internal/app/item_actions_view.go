@@ -69,7 +69,7 @@ func (d *storyDetail) favoriteShown(itemID int) func() bool {
 	}
 }
 
-func (d *storyDetail) storyVoteButton(story hn.Item, c *ui.Context) ui.Element {
+func (d *storyDetail) storyVoteButton(story hn.Item, c *ui.Context, style s.Attr) ui.Element {
 	voted := func() bool { return d.actions.states.Get()[story.ID].Voted() }
 	pending := func() bool { return d.actions.pendingFor(story.ID, itemActionVote) }
 	label := func() string {
@@ -81,7 +81,7 @@ func (d *storyDetail) storyVoteButton(story hn.Item, c *ui.Context) ui.Element {
 	btn := ui.ButtonBase().
 		Label(label).
 		Tooltip(label).
-		Style(storyActionButtonStyle).
+		Style(style).
 		Disabled(pending).
 		OnClick(func() { d.actions.ToggleVote(c, story.ID) })
 	btn.Children(func() {
@@ -103,7 +103,7 @@ func (d *storyDetail) storyVoteButton(story hn.Item, c *ui.Context) ui.Element {
 	return btn
 }
 
-func (d *storyDetail) storyFavoriteButton(story hn.Item, c *ui.Context) ui.Element {
+func (d *storyDetail) storyFavoriteButton(story hn.Item, c *ui.Context, style s.Attr) ui.Element {
 	favorited := func() bool { return d.actions.states.Get()[story.ID].Favorited() }
 	pending := func() bool { return d.actions.pendingFor(story.ID, itemActionFavorite) }
 	label := func() string {
@@ -115,7 +115,7 @@ func (d *storyDetail) storyFavoriteButton(story hn.Item, c *ui.Context) ui.Eleme
 	btn := ui.ButtonBase().
 		Label(label).
 		Tooltip(label).
-		Style(storyActionButtonStyle).
+		Style(style).
 		Disabled(pending).
 		OnClick(func() { d.actions.ToggleFavorite(c, story.ID) })
 	btn.Children(func() {
