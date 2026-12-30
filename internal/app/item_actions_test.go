@@ -302,8 +302,12 @@ func TestAccountUpvotedListRemovesVote(t *testing.T) {
 	session := accountSessionOf(t, a)
 	session.signIn("alice")
 	session.serveActivity(func(_ context.Context, _ []*http.Cookie, _ string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error) {
-		if req.Kind != hnweb.ActivityUpvoted || req.Comments {
+		if req.Kind != hnweb.ActivityUpvoted {
 			t.Errorf("request = %+v, want upvoted submissions", req)
+		}
+		if req.Comments {
+			// The page starts both lists so a swipe shows comments at once.
+			return hnweb.ActivityPage{}, nil
 		}
 		return hnweb.ActivityPage{Items: []hnweb.ActivityItem{activityItemOfStory(story)}}, nil
 	})

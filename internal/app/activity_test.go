@@ -197,6 +197,67 @@ func TestAccountUpvotedSwitchesTabsAndLoadsMore(t *testing.T) {
 	}
 }
 
+func TestAccountListsSwipeBetweenSubmissionsAndComments(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		kind  hnweb.ActivityKind
+		entry string
+	}{
+		{name: "upvoted", kind: hnweb.ActivityUpvoted, entry: locales.AccountUpvoted()},
+		{name: "favorites", kind: hnweb.ActivityFavorites, entry: locales.AccountFavorites()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _, story, _ := shellFixture(t)
+			session := accountSessionOf(t, a)
+			session.signIn("alice")
+			comment := hnweb.ActivityItem{
+				ID:         2,
+				Comment:    true,
+				By:         "bob",
+				Text:       "<p>Swipe comment.</p>",
+				StoryID:    story.ID,
+				StoryTitle: "The commented story",
+			}
+			session.serveActivity(func(_ context.Context, _ []*http.Cookie, _ string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error) {
+				if req.Kind != tc.kind {
+					t.Errorf("request = %+v, want kind %q", req, tc.kind)
+				}
+				if req.Comments {
+					return hnweb.ActivityPage{Items: []hnweb.ActivityItem{comment}}, nil
+				}
+				return hnweb.ActivityPage{Items: []hnweb.ActivityItem{activityItemOfStory(story)}}, nil
+			})
+			tt := newShellTester(t, a, 900)
+			openAccountPage(t, tt)
+			waitFor(t, tt, "signed-in account", func() bool { return tt.HasText(locales.AccountActivityTitle()) })
+			if err := tt.Click(tc.entry); err != nil {
+				t.Fatal(err)
+			}
+			settleRoute(tt)
+			waitFor(t, tt, "submissions page", func() bool {
+				return tt.HasText(story.Title) && tt.Checked(locales.AccountSubmissions())
+			})
+			if tt.HasText("Swipe comment.") {
+				t.Errorf("the comments page shows before swiping: %v", tt.Texts())
+			}
+
+			flickShell(tt, 340, 50)
+			waitFor(t, tt, "comments page after swiping left", func() bool {
+				return tt.Checked(locales.AccountComments()) &&
+					tt.HasText("Swipe comment.") &&
+					!tt.HasText(story.Title)
+			})
+
+			flickShell(tt, 50, 340)
+			waitFor(t, tt, "submissions page after swiping right", func() bool {
+				return tt.Checked(locales.AccountSubmissions()) &&
+					tt.HasText(story.Title) &&
+					!tt.HasText("Swipe comment.")
+			})
+		})
+	}
+}
+
 func TestAccountFavoritesListsAndHint(t *testing.T) {
 	a, _, story, _ := shellFixture(t)
 	session := accountSessionOf(t, a)
@@ -228,6 +289,9 @@ func TestAccountFavoritesListsAndHint(t *testing.T) {
 	waitFor(t, tt, "favorites list", func() bool { return tt.HasText(story.Title) })
 	if !tt.HasText(locales.ActivityFavoritesHint()) {
 		t.Errorf("favorites page does not say the list is public: %v", tt.Texts())
+	}
+	if tt.HasText(locales.FeedCaughtUp()) {
+		t.Errorf("the activity list still shows a caught-up row: %v", tt.Texts())
 	}
 	if err := tt.Click(locales.AccountComments()); err != nil {
 		t.Fatal(err)
