@@ -34,6 +34,7 @@ type activityModel struct {
 
 	items          *ui.Signal[[]hnweb.ActivityItem]
 	status         *ui.Signal[activityStatus]
+	refreshing     *ui.Signal[bool]
 	hasMore        *ui.Signal[bool]
 	loadingMore    *ui.Signal[bool]
 	loadMoreFailed *ui.Signal[bool]
@@ -59,6 +60,7 @@ func newActivityModel(session accountSession, req hnweb.ActivityRequest) *activi
 		req:            req,
 		items:          ui.NewSignalFunc[[]hnweb.ActivityItem](nil, nil),
 		status:         ui.NewSignal(activityLoading),
+		refreshing:     ui.NewSignal(false),
 		hasMore:        ui.NewSignal(false),
 		loadingMore:    ui.NewSignal(false),
 		loadMoreFailed: ui.NewSignal(false),
@@ -98,6 +100,8 @@ func (m *activityModel) Start(c *ui.Context, username string) {
 		}
 		m.c = c
 		switch {
+		case m.refreshing.Peek():
+			m.launch("", false)
 		case m.loadingMore.Peek():
 			m.launch(m.more, true)
 		case m.status.Peek() == activityLoading:
@@ -115,6 +119,7 @@ func (m *activityModel) Start(c *ui.Context, username string) {
 	m.err = nil
 	m.items.Set(nil)
 	m.status.Set(activityLoading)
+	m.refreshing.Set(false)
 	m.hasMore.Set(false)
 	m.loadingMore.Set(false)
 	m.loadMoreFailed.Set(false)
@@ -133,10 +138,25 @@ func (m *activityModel) Retry() {
 }
 
 func (m *activityModel) LoadMore() {
-	if m.closed || m.c == nil || !m.hasMore.Peek() || m.loadingMore.Peek() {
+	if m.closed || m.c == nil || !m.hasMore.Peek() || m.loadingMore.Peek() || m.refreshing.Peek() {
 		return
 	}
 	m.launch(m.more, true)
+}
+
+// Refresh reloads the list's first page and keeps the rows on screen
+// while the request runs. A failed refresh leaves the existing rows in
+// place and tells the reader to pull down again; an expired session
+// still switches the list to its sign-in prompt.
+func (m *activityModel) Refresh() {
+	if m.closed || m.c == nil || m.status.Peek() != activityReady || m.refreshing.Peek() {
+		return
+	}
+	m.loadingMore.Set(false)
+	m.loadMoreFailed.Set(false)
+	m.err = nil
+	m.refreshing.Set(true)
+	m.launch("", false)
 }
 
 // canRemove reports whether rows in this list can be taken out of it:
@@ -317,6 +337,10 @@ func (m *activityModel) apply(gen int, appendRows bool, page hnweb.ActivityPage,
 	if m.closed || gen != m.gen {
 		return
 	}
+	refreshing := m.refreshing.Peek()
+	if refreshing {
+		m.refreshing.Set(false)
+	}
 	if appendRows {
 		m.loadingMore.Set(false)
 		if err != nil {
@@ -339,6 +363,20 @@ func (m *activityModel) apply(gen int, appendRows bool, page hnweb.ActivityPage,
 	}
 	if err != nil {
 		m.err = err
+		if refreshing {
+			if errors.Is(err, hnweb.ErrSignedOut) {
+				m.signedOut.Set(true)
+				m.status.Set(activityError)
+				return
+			}
+			m.signedOut.Set(false)
+			// Keep the rows already shown; only report that the refresh
+			// did not work.
+			if m.c != nil {
+				m.c.Toast(locales.FeedRefreshFailed())
+			}
+			return
+		}
 		m.signedOut.Set(errors.Is(err, hnweb.ErrSignedOut))
 		m.status.Set(activityError)
 		return

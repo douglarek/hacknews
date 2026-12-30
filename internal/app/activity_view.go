@@ -393,7 +393,13 @@ func (a *App) activityListView(m *activityModel) {
 					return len(m.items.Get()) == 0 &&
 						!m.hasMore.Get() && !m.loadingMore.Get() && !m.loadMoreFailed.Get()
 				}, func() {
-					activityEmptyView(m)
+					// A list with nothing in it still accepts a pull, so an
+					// empty page can be refreshed for new activity.
+					scroll := ui.ScrollView().
+						Style(s.Width(s.Fill), s.Height(s.Fill)).
+						Scrollbars(false).
+						PullToRefresh(m.refreshing, func() { m.Refresh() })
+					scroll.Children(func() { activityEmptyView(m) })
 				}, func() {
 					list := ui.List(rows, func(r activityListRow) string { return r.Key }, func(r activityListRow, _ ui.ListRow) {
 						switch r.Kind {
@@ -415,6 +421,7 @@ func (a *App) activityListView(m *activityModel) {
 						}
 					}).Style(s.Grow(1)).Overscan(3).EstimatedRowHeight(130)
 					list.Scrollbars(false)
+					list.PullToRefresh(m.refreshing, func() { m.Refresh() })
 				})
 			})
 		})
@@ -590,7 +597,8 @@ func activityMoreRow(m *activityModel) {
 
 func activityEmptyView(m *activityModel) {
 	ui.Column().Style(
-		s.Grow(1),
+		s.Width(s.Fill),
+		s.MinHeight(s.Fill),
 		s.Align(s.Center),
 		s.Justify(s.Center),
 		s.Gap(12),
