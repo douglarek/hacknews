@@ -13,6 +13,7 @@ var (
 		s.Align(s.Center),
 		s.Gap(2),
 		s.PaddingTop(4),
+		s.Wrap(true),
 	)
 	commentActionButtonStyle = s.Of(
 		s.Direction(s.Horizontal),
@@ -45,9 +46,34 @@ func (d *storyDetail) voteShown(itemID int, author string) func() bool {
 			return false
 		}
 		if actions, ok := d.actions.states.Get()[itemID]; ok {
-			return actions.HasVote()
+			return actions.HasVote() && !actions.Downvoted()
 		}
 		return true
+	}
+}
+
+// downvoteShown offers the downvote control only when the item page showed
+// that Hacker News allows this session to downvote the comment. The site
+// does not show a downvote link for an account without enough karma, so the
+// control stays hidden until the page proves otherwise.
+func (d *storyDetail) downvoteShown(itemID int) func() bool {
+	return func() bool {
+		if !activitySignedIn(d.app.account.state.Get()) {
+			return false
+		}
+		return d.actions.states.Get()[itemID].HasDownvote()
+	}
+}
+
+// flagShown offers flagging only when the item page rendered a flag link.
+// Hacker News has a karma threshold for flagging, and own items are not
+// flaggable.
+func (d *storyDetail) flagShown(itemID int) func() bool {
+	return func() bool {
+		if !activitySignedIn(d.app.account.state.Get()) {
+			return false
+		}
+		return d.actions.states.Get()[itemID].HasFlag()
 	}
 }
 
@@ -203,6 +229,9 @@ func (d *storyDetail) commentActionRow(n *commentNode) {
 			ui.Show(d.voteShown(n.id, n.item.By), func() {
 				d.commentVoteButton(n, c)
 			})
+			ui.Show(d.downvoteShown(n.id), func() {
+				d.commentDownvoteButton(n, c)
+			})
 			ui.Show(d.favoriteShown(n.id), func() {
 				d.commentFavoriteButton(n, c)
 			})
@@ -260,6 +289,56 @@ func (d *storyDetail) commentVoteButton(n *commentNode, c *ui.Context) ui.Elemen
 			s.FontWeight(s.Medium),
 			s.Dynamic(func() s.Attr {
 				if voted() {
+					return s.TextColor(brand)
+				}
+				return s.TextColor(s.Palette.TextMuted)
+			}),
+		)
+	})
+	return btn
+}
+
+func (d *storyDetail) commentDownvoteButton(n *commentNode, c *ui.Context) ui.Element {
+	author := commentAuthor(n.item)
+	downvoted := func() bool { return d.actions.states.Get()[n.id].Downvoted() }
+	pending := func() bool { return d.actions.pendingFor(n.id, itemActionDownvote) }
+	label := func() string {
+		if downvoted() {
+			return locales.ActionUndownComment(author)
+		}
+		return locales.ActionDownvoteComment(author)
+	}
+	visible := func() string {
+		if downvoted() {
+			return locales.ActionUndown()
+		}
+		return locales.ActionDownvote()
+	}
+	btn := ui.ButtonBase().
+		Label(label).
+		Style(commentActionButtonStyle).
+		Disabled(pending).
+		OnClick(func() { d.actions.ToggleDownvote(c, n.id) })
+	btn.Children(func() {
+		ui.Show(pending, func() {
+			ui.Spinner().Style(s.Width(15), s.Height(15))
+		}, func() {
+			ui.Icon(iconVoteDown).Style(
+				s.Width(17),
+				s.Height(17),
+				s.Dynamic(func() s.Attr {
+					if downvoted() {
+						return s.TextColor(brandSolid)
+					}
+					return s.TextColor(s.Palette.TextMuted)
+				}),
+			)
+		})
+		ui.Text(visible).Style(
+			s.FontSize(12.5),
+			s.FontWeight(s.Medium),
+			s.Dynamic(func() s.Attr {
+				if downvoted() {
 					return s.TextColor(brand)
 				}
 				return s.TextColor(s.Palette.TextMuted)

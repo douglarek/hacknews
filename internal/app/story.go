@@ -427,6 +427,28 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 					c.WriteClipboard(story.HackerNewsURL())
 					appToast(c, toastKindSuccess, locales.ActionLinkCopied())
 				})
+				state := d.actions.states.Get()[story.ID]
+				if state.HasFlag() || state.HasHide() {
+					m.Separator()
+				}
+				if state.HasFlag() {
+					label := locales.ActionFlagStory()
+					if state.Flagged() {
+						label = locales.ActionUnflagStory()
+					}
+					m.Item(label).
+						Disabled(d.actions.pendingFor(story.ID, itemActionFlag)).
+						OnClick(func() { d.actions.ToggleFlag(c, story.ID) })
+				}
+				if state.HasHide() {
+					label := locales.ActionHideStory()
+					if state.Hidden() {
+						label = locales.ActionUnhideStory()
+					}
+					m.Item(label).
+						Disabled(d.actions.pendingFor(story.ID, itemActionHide)).
+						OnClick(func() { d.actions.ToggleHide(c, story.ID) })
+				}
 			})
 		})
 

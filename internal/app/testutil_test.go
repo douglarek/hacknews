@@ -172,6 +172,12 @@ type fakeAccountSession struct {
 	editCommentCalls     []fakeEditCommentCall
 	deleteCommentFunc    func(ctx context.Context, cookies []*http.Cookie, commentID, storyID int) error
 	deleteCommentCalls   []fakeDeleteCommentCall
+
+	submitStoryFunc  func(ctx context.Context, cookies []*http.Cookie, title, link, text string) (hnweb.SubmittedStory, error)
+	submitStoryCalls []fakeSubmitStoryCall
+
+	deleteStoryFunc  func(ctx context.Context, cookies []*http.Cookie, storyID int) error
+	deleteStoryCalls []fakeDeleteStoryCall
 }
 
 type fakeActionCall struct {
@@ -197,6 +203,18 @@ type fakeDeleteCommentCall struct {
 	CommentID int
 	StoryID   int
 	Cookies   int
+}
+
+type fakeSubmitStoryCall struct {
+	Title   string
+	Link    string
+	Text    string
+	Cookies int
+}
+
+type fakeDeleteStoryCall struct {
+	StoryID int
+	Cookies int
 }
 
 func newFakeAccountSession() *fakeAccountSession {
@@ -387,6 +405,60 @@ func (f *fakeAccountSession) serveDeleteComment(fn func(ctx context.Context, coo
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deleteCommentFunc = fn
+}
+
+func (f *fakeAccountSession) SubmitStory(ctx context.Context, cookies []*http.Cookie, title, link, text string) (hnweb.SubmittedStory, error) {
+	f.mu.Lock()
+	f.submitStoryCalls = append(f.submitStoryCalls, fakeSubmitStoryCall{
+		Title:   title,
+		Link:    link,
+		Text:    text,
+		Cookies: len(cookies),
+	})
+	fn := f.submitStoryFunc
+	f.mu.Unlock()
+	if fn == nil {
+		return hnweb.SubmittedStory{}, hnweb.ErrSignedOut
+	}
+	return fn(ctx, cookies, title, link, text)
+}
+
+func (f *fakeAccountSession) serveSubmitStory(fn func(ctx context.Context, cookies []*http.Cookie, title, link, text string) (hnweb.SubmittedStory, error)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.submitStoryFunc = fn
+}
+
+func (f *fakeAccountSession) submitStorySnapshot() []fakeSubmitStoryCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.submitStoryCalls)
+}
+
+func (f *fakeAccountSession) DeleteStory(ctx context.Context, cookies []*http.Cookie, storyID int) error {
+	f.mu.Lock()
+	f.deleteStoryCalls = append(f.deleteStoryCalls, fakeDeleteStoryCall{
+		StoryID: storyID,
+		Cookies: len(cookies),
+	})
+	fn := f.deleteStoryFunc
+	f.mu.Unlock()
+	if fn == nil {
+		return hnweb.ErrSignedOut
+	}
+	return fn(ctx, cookies, storyID)
+}
+
+func (f *fakeAccountSession) serveDeleteStory(fn func(ctx context.Context, cookies []*http.Cookie, storyID int) error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deleteStoryFunc = fn
+}
+
+func (f *fakeAccountSession) deleteStorySnapshot() []fakeDeleteStoryCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.deleteStoryCalls)
 }
 
 func (f *fakeAccountSession) commentManageSnapshot() (textCalls []int, editCalls []fakeEditCommentCall, deleteCalls []fakeDeleteCommentCall) {

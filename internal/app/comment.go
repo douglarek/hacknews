@@ -219,6 +219,16 @@ func (d *storyDetail) commentHeader(n *commentNode) {
 				appToast(c, toastKindSuccess, locales.ActionCommentCopied())
 			})
 		}
+		if state := d.actions.states.Get()[n.id]; state.HasFlag() {
+			m.Separator()
+			label := locales.ActionFlagComment()
+			if state.Flagged() {
+				label = locales.ActionUnflagComment()
+			}
+			m.Item(label).
+				Disabled(d.actions.pendingFor(n.id, itemActionFlag)).
+				OnClick(func() { d.actions.ToggleFlag(c, n.id) })
+		}
 	})
 }
 

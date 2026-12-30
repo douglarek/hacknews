@@ -546,6 +546,83 @@ func TestDeleteCommentConfirmsYes(t *testing.T) {
 	}
 }
 
+func TestDeleteStoryConfirmsYes(t *testing.T) {
+	var (
+		gotDeleteQuery string
+		gotGoto        string
+		gotPostForm    url.Values
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/delete-confirm":
+			gotDeleteQuery = r.URL.RawQuery
+			gotGoto = r.URL.Query().Get("goto")
+			_, _ = w.Write([]byte(deleteConfirmMarkupFor(500, "item?id=500")))
+		case "/xdelete":
+			if err := r.ParseForm(); err != nil {
+				t.Errorf("ParseForm: %v", err)
+			}
+			gotPostForm = r.PostForm.Clone()
+			http.Redirect(w, r, "/item?id=500", http.StatusFound)
+		case "/item":
+			_, _ = w.Write([]byte(`<!doctype html><html><body><span class="pagetop">Hacker News</span></body></html>`))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	session := testClient(t, server).NewSession([]*http.Cookie{testCookie(server)})
+	if err := session.DeleteStory(t.Context(), 500); err != nil {
+		t.Fatalf("DeleteStory: %v", err)
+	}
+	if gotGoto != "item?id=500" {
+		t.Errorf("delete-confirm goto = %q, want item?id=500", gotGoto)
+	}
+	wantQuery := url.Values{"goto": {"item?id=500"}, "id": {"500"}}.Encode()
+	if gotDeleteQuery != wantQuery {
+		t.Errorf("delete-confirm query = %q, want %q", gotDeleteQuery, wantQuery)
+	}
+	for name, want := range map[string]string{
+		"id":   "500",
+		"goto": "item?id=500",
+		"hmac": "HMAC-DELETE-500",
+		"d":    "Yes",
+	} {
+		if got := gotPostForm.Get(name); got != want {
+			t.Errorf("posted %s = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestDeleteStoryFailureCases(t *testing.T) {
+	t.Run("cannot delete", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`<!doctype html><html><body>You can't delete that.</body></html>`))
+		}))
+		defer server.Close()
+		session := testClient(t, server).NewSession([]*http.Cookie{testCookie(server)})
+		if err := session.DeleteStory(t.Context(), 500); !errors.Is(err, ErrStoryDeleteUnavailable) {
+			t.Fatalf("DeleteStory err = %v, want ErrStoryDeleteUnavailable", err)
+		}
+	})
+	t.Run("rejected", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/xdelete" {
+				_, _ = w.Write([]byte(`<!doctype html><html><body>You can't delete that.</body></html>`))
+				return
+			}
+			_, _ = w.Write([]byte(deleteConfirmMarkupFor(500, "item?id=500")))
+		}))
+		defer server.Close()
+		session := testClient(t, server).NewSession([]*http.Cookie{testCookie(server)})
+		if err := session.DeleteStory(t.Context(), 500); !errors.Is(err, ErrStoryDeleteRejected) {
+			t.Fatalf("DeleteStory err = %v, want ErrStoryDeleteRejected", err)
+		}
+	})
+}
+
 func TestDeleteCommentFailureCases(t *testing.T) {
 	t.Run("cannot delete", func(t *testing.T) {
 		var sawPost bool

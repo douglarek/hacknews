@@ -43,23 +43,26 @@ func (a *App) shellView() {
 				a.pageWithTopBar(locales.AccountSignInTitle, nil, func() { a.accountLoginPage(r) })
 			case r.Match("/account/submissions"):
 				r.Title(locales.AccountSubmissions())
-				a.pageWithTopBar(locales.AccountSubmissions, nil, func() {
-					a.accountActivityPage(r, hnweb.ActivitySubmitted)
+				submit := newStorySubmitter(a)
+				a.pageWithTopBar(locales.AccountSubmissions, func() {
+					storySubmitterTopBarAction(submit)
+				}, func() {
+					a.accountActivityPage(r, hnweb.ActivitySubmitted, submit)
 				})
 			case r.Match("/account/comments"):
 				r.Title(locales.AccountComments())
 				a.pageWithTopBar(locales.AccountComments, nil, func() {
-					a.accountActivityPage(r, hnweb.ActivityThreads)
+					a.accountActivityPage(r, hnweb.ActivityThreads, nil)
 				})
 			case r.Match("/account/upvoted"):
 				r.Title(locales.AccountUpvoted())
 				a.pageWithTopBar(locales.AccountUpvoted, nil, func() {
-					a.accountActivityPage(r, hnweb.ActivityUpvoted)
+					a.accountActivityPage(r, hnweb.ActivityUpvoted, nil)
 				})
 			case r.Match("/account/favorites"):
 				r.Title(locales.AccountFavorites())
 				a.pageWithTopBar(locales.AccountFavorites, nil, func() {
-					a.accountActivityPage(r, hnweb.ActivityFavorites)
+					a.accountActivityPage(r, hnweb.ActivityFavorites, nil)
 				})
 			case r.Match("/account"):
 				r.Title(locales.AccountWindowTitle())

@@ -16,6 +16,7 @@ const actionItemPage = `<!doctype html><html><body>` + activityPagetop + `
 <tr><td></td><td class="subtext"><span class="subline">
   <span class="score">42 points</span> by <a href="user?id=alice">alice</a>
   | <a href="fave?id=101">favorite</a>
+  | <a href="delete-confirm?id=101&amp;goto=item%3Fid%3D101">delete</a>
   | <a href="item?id=101">7&nbsp;comments</a>
 </span></td></tr>
 <tr class="athing comtr" id="201"><td><table><tr><td class="default">
@@ -38,6 +39,38 @@ const actionUpdatedPage = `<!doctype html><html><body>` + activityPagetop + `
   <a href="fave?id=101&amp;un=t&amp;auth=favetoken">favorite</a>
 </span></td></tr>
 <tr class="athing comtr" id="202"><td><table><tr><td class="votelinks"><a id="un_202" href="vote?id=202&amp;how=un&amp;auth=unvotetoken">unvote</a></td></tr></table></td></tr>
+</table></body></html>`
+
+const actionFlagHidePage = `<!doctype html><html><body>` + activityPagetop + `
+<table>
+<tr class="athing submission" id="101">
+  <td class="title"><span class="titleline"><a href="https://example.com/x">A story</a></span></td>
+</tr>
+<tr><td></td><td class="subtext"><span class="subline">
+  <a class="clicky hider" href="hide?id=101&amp;auth=hide-auth&amp;goto=item%3Fid%3D100">hide</a>
+  | <a href="flag?id=101&amp;auth=flag-auth&amp;goto=item%3Fid%3D100">flag</a>
+</span></td></tr>
+<tr class="athing comtr" id="201"><td><table><tr><td class="votelinks">
+  <a id="down_201" href="vote?id=201&amp;how=down&amp;auth=down-auth&amp;goto=item%3Fid%3D100%23201"><div class="votearrow" title="downvote"></div></a>
+</td><td class="default">
+  <div><span class="comhead"><a href="user?id=bob">bob</a><span class="navs"> | <a href="flag?id=201&amp;auth=comment-flag&amp;goto=item%3Fid%3D100%23201">flag</a></span></span></div>
+</td></tr></table></td></tr>
+<tr class="athing comtr" id="202"><td><table><tr><td class="default">
+  <div><span class="comhead"><a href="user?id=carol">carol</a><span class="navs"> | <a href="vote?id=202&amp;how=un&amp;auth=undown-auth&amp;goto=item%3Fid%3D100%23202">undown</a> | <a href="flag?id=202&amp;un=t&amp;auth=unflag-auth&amp;goto=item%3Fid%3D100%23202">unflag</a></span></span></div>
+</td></tr></table></td></tr>
+<tr class="athing comtr" id="203"><td><table><tr><td class="default">
+  <div><span class="comhead"><a href="user?id=dave">dave</a></span></div>
+</td></tr></table></td></tr>
+</table></body></html>`
+
+const actionUnhidePage = `<!doctype html><html><body>` + activityPagetop + `
+<table>
+<tr class="athing submission" id="101">
+  <td class="title"><span class="titleline"><a href="https://example.com/x">A story</a></span></td>
+</tr>
+<tr><td></td><td class="subtext"><span class="subline">
+  <a href="hide?id=101&amp;un=t&amp;auth=unhide-auth&amp;goto=item%3Fid%3D100">un-hide</a>
+</span></td></tr>
 </table></body></html>`
 
 func TestItemActionStatesReadsLinksAndState(t *testing.T) {
@@ -69,6 +102,9 @@ func TestItemActionStatesReadsLinksAndState(t *testing.T) {
 	if story.Favorite != "/fave?id=101" {
 		t.Errorf("story favorite link = %q", story.Favorite)
 	}
+	if story.Delete != "/delete-confirm?id=101&goto=item%3Fid%3D101" {
+		t.Errorf("story delete link = %q", story.Delete)
+	}
 	comment := states[201]
 	if !comment.Voted() || comment.VoteUn != "/vote?id=201&how=un&goto=item%3Fid%3D100%23201" {
 		t.Errorf("comment 201 = %+v, want voted with unvote link", comment)
@@ -82,6 +118,63 @@ func TestItemActionStatesReadsLinksAndState(t *testing.T) {
 	}
 	if second.FavoriteKnown {
 		t.Errorf("comment 202 favorite should be unknown, got %+v", second)
+	}
+}
+
+func TestItemActionStatesReadsFlagHideAndDownvoteLinks(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(actionFlagHidePage))
+	}))
+	defer server.Close()
+
+	states, err := testClient(t, server).NewSession([]*http.Cookie{testCookie(server)}).
+		ItemActionStates(t.Context(), 100)
+	if err != nil {
+		t.Fatalf("ItemActionStates: %v", err)
+	}
+	story := states[101]
+	if !story.HasHide() || story.Hidden() ||
+		story.Hide != "/hide?id=101&auth=hide-auth&goto=item%3Fid%3D100" {
+		t.Errorf("story hide = %+v, want a hide link", story)
+	}
+	if !story.HasFlag() || story.Flagged() ||
+		story.Flag != "/flag?id=101&auth=flag-auth&goto=item%3Fid%3D100" {
+		t.Errorf("story flag = %+v, want a flag link", story)
+	}
+	comment := states[201]
+	if !comment.HasDownvote() || comment.Downvoted() ||
+		comment.VoteDown != "/vote?id=201&how=down&auth=down-auth&goto=item%3Fid%3D100%23201" {
+		t.Errorf("comment downvote = %+v, want a downvote link", comment)
+	}
+	if comment.Flag != "/flag?id=201&auth=comment-flag&goto=item%3Fid%3D100%23201" {
+		t.Errorf("comment flag = %+v, want a flag link", comment)
+	}
+	downvoted := states[202]
+	if !downvoted.Downvoted() || !downvoted.HasDownvote() ||
+		downvoted.VoteUndown != "/vote?id=202&how=un&auth=undown-auth&goto=item%3Fid%3D100%23202" {
+		t.Errorf("comment 202 downvote = %+v, want an undown link", downvoted)
+	}
+	if !downvoted.Flagged() || !downvoted.HasFlag() ||
+		downvoted.Unflag != "/flag?id=202&un=t&auth=unflag-auth&goto=item%3Fid%3D100%23202" {
+		t.Errorf("comment 202 flag = %+v, want an unflag link", downvoted)
+	}
+	plain := states[203]
+	if plain.HasFlag() || plain.Flagged() || plain.HasHide() || plain.Hidden() || plain.HasDownvote() {
+		t.Errorf("comment 203 = %+v, want no flag, hide or downvote", plain)
+	}
+
+	server2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(actionUnhidePage))
+	}))
+	defer server2.Close()
+	states, err = testClient(t, server2).NewSession([]*http.Cookie{testCookie(server2)}).
+		ItemActionStates(t.Context(), 100)
+	if err != nil {
+		t.Fatalf("ItemActionStates: %v", err)
+	}
+	if story := states[101]; !story.Hidden() || !story.HasHide() ||
+		story.Unhide != "/hide?id=101&un=t&auth=unhide-auth&goto=item%3Fid%3D100" {
+		t.Errorf("hidden story = %+v, want an unhide link", story)
 	}
 }
 
@@ -222,6 +315,37 @@ func TestPerformActionReturnsEmptyWhenRedirectIsNotAnItemPage(t *testing.T) {
 	}
 	if len(states) != 0 {
 		t.Errorf("states = %+v, want empty so the caller asks for the item page again", states)
+	}
+}
+
+func TestPerformActionAcceptsFlagAndHideLinks(t *testing.T) {
+	var queries []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Path+"?"+r.URL.RawQuery)
+		_, _ = w.Write([]byte(actionFlagHidePage))
+	}))
+	defer server.Close()
+
+	session := testClient(t, server).NewSession([]*http.Cookie{testCookie(server)})
+	for _, link := range []string{
+		"/flag?id=101&auth=flag-auth&goto=item%3Fid%3D100",
+		"/hide?id=101&auth=hide-auth&goto=item%3Fid%3D100",
+	} {
+		if _, err := session.PerformAction(t.Context(), link, ""); err != nil {
+			t.Errorf("PerformAction(%q): %v", link, err)
+		}
+	}
+	if len(queries) != 2 {
+		t.Fatalf("server got %d requests, want 2: %v", len(queries), queries)
+	}
+	want := []string{
+		"/flag?id=101&auth=flag-auth&goto=item%3Fid%3D100",
+		"/hide?id=101&auth=hide-auth&goto=item%3Fid%3D100",
+	}
+	for i, q := range queries {
+		if q != want[i] {
+			t.Errorf("request %d = %q, want %q", i, q, want[i])
+		}
 	}
 }
 
