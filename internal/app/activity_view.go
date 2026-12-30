@@ -47,6 +47,21 @@ var (
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
 		s.Cursor(s.CursorPointer),
 	)
+	activityRemoveButtonStyle = s.Of(
+		s.Width(40),
+		s.Height(40),
+		s.Padding(0),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Radius(20),
+		s.Margin(0, 6, 0, 0),
+		s.Background(s.Palette.Background),
+		s.TextColor(brandSolid),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+		s.NoShrink(true),
+	)
 )
 
 func activitySignedIn(state accountState) bool {
@@ -293,16 +308,27 @@ func (a *App) activityListView(m *activityModel) {
 					activityErrorView(m)
 				})
 			}, func() {
-				ui.Show(func() bool { return len(m.items.Get()) == 0 }, func() {
+				ui.Show(func() bool {
+					return len(m.items.Get()) == 0 &&
+						!m.hasMore.Get() && !m.loadingMore.Get() && !m.loadMoreFailed.Get()
+				}, func() {
 					activityEmptyView(m)
 				}, func() {
 					list := ui.List(rows, func(r activityListRow) string { return r.Key }, func(r activityListRow, _ ui.ListRow) {
 						switch r.Kind {
 						case activityListStory:
 							story := activityStory(r.Item)
-							a.storyRowButton(story, r.Rank, now, locale, func() { a.openStory(nil, story) })
+							if m.canRemove() {
+								ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+									btn := a.storyRowButton(story, r.Rank, now, locale, func() { a.openStory(nil, story) })
+									btn.Style(s.Grow(1))
+									a.activityRemoveButton(m, c, r.Item, false)
+								})
+							} else {
+								a.storyRowButton(story, r.Rank, now, locale, func() { a.openStory(nil, story) })
+							}
 						case activityListComment:
-							a.activityCommentRow(r.Item, now, locale)
+							a.activityCommentRow(m, r.Item, now, locale)
 						case activityListMore:
 							activityMoreRow(m)
 						case activityListEnd:
@@ -316,7 +342,7 @@ func (a *App) activityListView(m *activityModel) {
 	})
 }
 
-func (a *App) activityCommentRow(item hnweb.ActivityItem, now time.Time, locale string) {
+func (a *App) activityCommentRow(m *activityModel, item hnweb.ActivityItem, now time.Time, locale string) {
 	c := ui.Current()
 	storyTitle := strings.TrimSpace(item.StoryTitle)
 	if storyTitle == "" {
@@ -362,7 +388,59 @@ func (a *App) activityCommentRow(item hnweb.ActivityItem, now time.Time, locale 
 			})
 		})
 		body.Selectable()
+		if m.canRemove() {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.Justify(s.End),
+				s.Padding(0, 0, 6, 8),
+			).Children(func() {
+				a.activityRemoveButton(m, c, item, true)
+			})
+		}
 	})
+}
+
+func activityRemoveLabel(m *activityModel, item hnweb.ActivityItem, comment bool) string {
+	unvote := m.req.Kind == hnweb.ActivityUpvoted
+	if comment {
+		if item.By == "" {
+			if unvote {
+				return locales.ActionUnvote()
+			}
+			return locales.ActionUnfavorite()
+		}
+		if unvote {
+			return locales.ActionUnvoteComment(item.By)
+		}
+		return locales.ActionUnfavoriteComment(item.By)
+	}
+	if unvote {
+		return locales.ActionUnvoteStory()
+	}
+	return locales.ActionUnfavoriteStory()
+}
+
+func (a *App) activityRemoveButton(m *activityModel, c *ui.Context, item hnweb.ActivityItem, comment bool) ui.Element {
+	pending := func() bool { return m.removingFor(item.ID) }
+	label := activityRemoveLabel(m, item, comment)
+	icon := iconStar
+	if m.req.Kind == hnweb.ActivityUpvoted {
+		icon = iconVoteUp
+	}
+	btn := ui.ButtonBase().
+		Label(label).
+		Tooltip(label).
+		Style(activityRemoveButtonStyle).
+		Disabled(pending).
+		OnClick(func() { m.Remove(c, item.ID) })
+	btn.Children(func() {
+		ui.Show(pending, func() {
+			ui.Spinner().Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.TextMuted))
+		}, func() {
+			ui.Icon(icon).Style(s.Width(20), s.Height(20), s.TextColor(brandSolid))
+		})
+	})
+	return btn
 }
 
 func activityCommentLabel(item hnweb.ActivityItem, storyTitle string) string {

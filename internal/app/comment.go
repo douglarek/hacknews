@@ -141,6 +141,7 @@ func (d *storyDetail) commentLoadedBody(n *commentNode) {
 		ui.Text(collapsedSummary(n)).Style(metaText, s.Italic(true), s.LineHeight(1.35))
 	}, func() {
 		d.commentBody(n)
+		d.commentActionRow(n)
 		if len(n.item.Kids) > 0 {
 			ui.Show(func() bool { return !n.expanded.Get() }, func() {
 				count := len(n.item.Kids)

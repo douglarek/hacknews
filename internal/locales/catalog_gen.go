@@ -1430,6 +1430,198 @@ func (msgs Messages) ActionReload() string {
 	return Catalog.Format(msgs.locale, "actionReload", nil)
 }
 
+// ActionUpvote says "Upvote"
+// in the language the app shows.
+func ActionUpvote() string {
+	return Catalog.Say("actionUpvote", nil)
+}
+
+// ActionUpvote says "Upvote"
+// in the language of msgs.
+func (msgs Messages) ActionUpvote() string {
+	return Catalog.Format(msgs.locale, "actionUpvote", nil)
+}
+
+// ActionUnvote says "Unvote"
+// in the language the app shows.
+func ActionUnvote() string {
+	return Catalog.Say("actionUnvote", nil)
+}
+
+// ActionUnvote says "Unvote"
+// in the language of msgs.
+func (msgs Messages) ActionUnvote() string {
+	return Catalog.Format(msgs.locale, "actionUnvote", nil)
+}
+
+// ActionFavorite says "Favorite"
+// in the language the app shows.
+func ActionFavorite() string {
+	return Catalog.Say("actionFavorite", nil)
+}
+
+// ActionFavorite says "Favorite"
+// in the language of msgs.
+func (msgs Messages) ActionFavorite() string {
+	return Catalog.Format(msgs.locale, "actionFavorite", nil)
+}
+
+// ActionUnfavorite says "Unfavorite"
+// in the language the app shows.
+func ActionUnfavorite() string {
+	return Catalog.Say("actionUnfavorite", nil)
+}
+
+// ActionUnfavorite says "Unfavorite"
+// in the language of msgs.
+func (msgs Messages) ActionUnfavorite() string {
+	return Catalog.Format(msgs.locale, "actionUnfavorite", nil)
+}
+
+// ActionUpvoteStory says "Upvote story"
+// in the language the app shows.
+func ActionUpvoteStory() string {
+	return Catalog.Say("actionUpvoteStory", nil)
+}
+
+// ActionUpvoteStory says "Upvote story"
+// in the language of msgs.
+func (msgs Messages) ActionUpvoteStory() string {
+	return Catalog.Format(msgs.locale, "actionUpvoteStory", nil)
+}
+
+// ActionUnvoteStory says "Unvote story"
+// in the language the app shows.
+func ActionUnvoteStory() string {
+	return Catalog.Say("actionUnvoteStory", nil)
+}
+
+// ActionUnvoteStory says "Unvote story"
+// in the language of msgs.
+func (msgs Messages) ActionUnvoteStory() string {
+	return Catalog.Format(msgs.locale, "actionUnvoteStory", nil)
+}
+
+// ActionFavoriteStory says "Favorite story"
+// in the language the app shows.
+func ActionFavoriteStory() string {
+	return Catalog.Say("actionFavoriteStory", nil)
+}
+
+// ActionFavoriteStory says "Favorite story"
+// in the language of msgs.
+func (msgs Messages) ActionFavoriteStory() string {
+	return Catalog.Format(msgs.locale, "actionFavoriteStory", nil)
+}
+
+// ActionUnfavoriteStory says "Unfavorite story"
+// in the language the app shows.
+func ActionUnfavoriteStory() string {
+	return Catalog.Say("actionUnfavoriteStory", nil)
+}
+
+// ActionUnfavoriteStory says "Unfavorite story"
+// in the language of msgs.
+func (msgs Messages) ActionUnfavoriteStory() string {
+	return Catalog.Format(msgs.locale, "actionUnfavoriteStory", nil)
+}
+
+// ActionUpvoteComment says "Upvote comment by {author}"
+// in the language the app shows.
+func ActionUpvoteComment(author string) string {
+	return Catalog.Say("actionUpvoteComment", map[string]any{"author": author})
+}
+
+// ActionUpvoteComment says "Upvote comment by {author}"
+// in the language of msgs.
+func (msgs Messages) ActionUpvoteComment(author string) string {
+	return Catalog.Format(msgs.locale, "actionUpvoteComment", map[string]any{"author": author})
+}
+
+// ActionUnvoteComment says "Unvote comment by {author}"
+// in the language the app shows.
+func ActionUnvoteComment(author string) string {
+	return Catalog.Say("actionUnvoteComment", map[string]any{"author": author})
+}
+
+// ActionUnvoteComment says "Unvote comment by {author}"
+// in the language of msgs.
+func (msgs Messages) ActionUnvoteComment(author string) string {
+	return Catalog.Format(msgs.locale, "actionUnvoteComment", map[string]any{"author": author})
+}
+
+// ActionFavoriteComment says "Favorite comment by {author}"
+// in the language the app shows.
+func ActionFavoriteComment(author string) string {
+	return Catalog.Say("actionFavoriteComment", map[string]any{"author": author})
+}
+
+// ActionFavoriteComment says "Favorite comment by {author}"
+// in the language of msgs.
+func (msgs Messages) ActionFavoriteComment(author string) string {
+	return Catalog.Format(msgs.locale, "actionFavoriteComment", map[string]any{"author": author})
+}
+
+// ActionUnfavoriteComment says "Unfavorite comment by {author}"
+// in the language the app shows.
+func ActionUnfavoriteComment(author string) string {
+	return Catalog.Say("actionUnfavoriteComment", map[string]any{"author": author})
+}
+
+// ActionUnfavoriteComment says "Unfavorite comment by {author}"
+// in the language of msgs.
+func (msgs Messages) ActionUnfavoriteComment(author string) string {
+	return Catalog.Format(msgs.locale, "actionUnfavoriteComment", map[string]any{"author": author})
+}
+
+// ActionUpvoteFailed says "Couldn't upvote. Check your connection and try again."
+// in the language the app shows.
+func ActionUpvoteFailed() string {
+	return Catalog.Say("actionUpvoteFailed", nil)
+}
+
+// ActionUpvoteFailed says "Couldn't upvote. Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) ActionUpvoteFailed() string {
+	return Catalog.Format(msgs.locale, "actionUpvoteFailed", nil)
+}
+
+// ActionFavoriteFailed says "Couldn't update your favorite. Check your connection and try again."
+// in the language the app shows.
+func ActionFavoriteFailed() string {
+	return Catalog.Say("actionFavoriteFailed", nil)
+}
+
+// ActionFavoriteFailed says "Couldn't update your favorite. Check your connection and try again."
+// in the language of msgs.
+func (msgs Messages) ActionFavoriteFailed() string {
+	return Catalog.Format(msgs.locale, "actionFavoriteFailed", nil)
+}
+
+// ActionSignInRequired says "Sign in to Hacker News to do that."
+// in the language the app shows.
+func ActionSignInRequired() string {
+	return Catalog.Say("actionSignInRequired", nil)
+}
+
+// ActionSignInRequired says "Sign in to Hacker News to do that."
+// in the language of msgs.
+func (msgs Messages) ActionSignInRequired() string {
+	return Catalog.Format(msgs.locale, "actionSignInRequired", nil)
+}
+
+// ActionRateLimited says "Hacker News is asking you to slow down. Try again in a moment."
+// in the language the app shows.
+func ActionRateLimited() string {
+	return Catalog.Say("actionRateLimited", nil)
+}
+
+// ActionRateLimited says "Hacker News is asking you to slow down. Try again in a moment."
+// in the language of msgs.
+func (msgs Messages) ActionRateLimited() string {
+	return Catalog.Format(msgs.locale, "actionRateLimited", nil)
+}
+
 // ActionViewFullDiscussion says "View full discussion"
 // in the language the app shows.
 func ActionViewFullDiscussion() string {

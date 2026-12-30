@@ -73,6 +73,11 @@ type storyDetail struct {
 	translation    translationState
 	translationRev *ui.Signal[int]
 
+	// actions holds the vote and favorite links Hacker News renders for
+	// this story and its comments. They are per-session and come from the
+	// website's item page, not from the read-only API.
+	actions *itemActionsModel
+
 	// ctx is canceled when the page is discarded. Translation requests
 	// derive from it, so a page the reader left stops waiting.
 	ctx    context.Context
@@ -90,6 +95,7 @@ func newStoryDetail(a *App, tab *feedTab, story hn.Item) *storyDetail {
 		newComments:    ui.NewSignal(0),
 		jumpTo:         ui.NewSignal(0),
 		translationRev: ui.NewSignal(0),
+		actions:        newItemActionsModel(a.account.session, story.ID),
 	}
 }
 
@@ -140,6 +146,27 @@ func (a *App) storyView(d *storyDetail) {
 	d.store = newThreadStore(a.api, c, d.roots, d.focusRootID)
 	d.scroll = ui.NewScrollState()
 	ui.OnCleanup(d.store.Close)
+	// The account state is checked when the account page opens; a reader
+	// who starts on a story needs it too so the vote and favorite controls
+	// appear once the session is known.
+	state := a.account.state.Peek()
+	if state.kind == accountChecking {
+		a.account.Start(c)
+	}
+	if activitySignedIn(state) {
+		d.actions.Start(c, state.username)
+	}
+	ui.Watch(func() string {
+		state := a.account.state.Get()
+		if !activitySignedIn(state) {
+			return ""
+		}
+		return state.username
+	}, func(username, _ string) {
+		if username != "" {
+			d.actions.Start(c, username)
+		}
+	})
 
 	// The header, the discussion label and the thread's rows are one
 	// virtualized list, so the story title scrolls away to give comments
@@ -278,7 +305,12 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 		if title == "" {
 			title = locales.FeedUntitled()
 		}
-		ui.Text(title).Style(largeTitleText)
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(2)).Children(func() {
+			ui.Show(d.voteShown(story.ID, story.By), func() {
+				d.storyVoteButton(story, c)
+			})
+			ui.Text(title).Style(largeTitleText, s.Grow(1))
+		})
 		if tr.phase == translationReady {
 			translationNote(
 				translationNoteText(tr.sourceLanguage, tr.showingOriginal),
@@ -317,6 +349,10 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 				})
 			}
 			primary.Style(s.Grow(1))
+
+			ui.Show(d.favoriteShown(story.ID), func() {
+				d.storyFavoriteButton(story, c)
+			})
 
 			if hasText && !textOnButton {
 				// A link post that also carries text keeps its article as

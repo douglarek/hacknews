@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -37,6 +38,7 @@ type activityModel struct {
 	loadingMore    *ui.Signal[bool]
 	loadMoreFailed *ui.Signal[bool]
 	signedOut      *ui.Signal[bool]
+	removing       *ui.Signal[map[int]bool]
 
 	c        *ui.Context
 	ctx      context.Context
@@ -61,6 +63,7 @@ func newActivityModel(session accountSession, req hnweb.ActivityRequest) *activi
 		loadingMore:    ui.NewSignal(false),
 		loadMoreFailed: ui.NewSignal(false),
 		signedOut:      ui.NewSignal(false),
+		removing:       ui.NewSignalFunc[map[int]bool](nil, maps.Equal),
 		ctx:            ctx,
 		stop:           stop,
 	}
@@ -134,6 +137,130 @@ func (m *activityModel) LoadMore() {
 		return
 	}
 	m.launch(m.more, true)
+}
+
+// canRemove reports whether rows in this list can be taken out of it:
+// the Upvoted list can unvote, and the Favorites list can unfavorite.
+func (m *activityModel) canRemove() bool {
+	return m.req.Kind == hnweb.ActivityUpvoted || m.req.Kind == hnweb.ActivityFavorites
+}
+
+func (m *activityModel) removingFor(itemID int) bool {
+	return m.removing.Get()[itemID]
+}
+
+func (m *activityModel) setRemoving(itemID int, value bool) {
+	next := maps.Clone(m.removing.Peek())
+	if next == nil {
+		next = make(map[int]bool)
+	}
+	if value {
+		next[itemID] = true
+	} else {
+		delete(next, itemID)
+	}
+	m.removing.Set(next)
+}
+
+// Remove takes an item out of the Upvoted or Favorites list by unvoting or
+// unfavoriting it on Hacker News. The list's page does not expose the
+// action links without their auth tokens, so the item's own page is read
+// to find the action first.
+func (m *activityModel) Remove(c *ui.Context, itemID int) {
+	if m.closed || c == nil || itemID <= 0 || !m.canRemove() || m.removingFor(itemID) {
+		return
+	}
+	cookies, err := m.session.Cookies()
+	if err != nil || len(cookies) == 0 {
+		m.toastRemoveError(c, hnweb.ErrSignedOut)
+		return
+	}
+	m.setRemoving(itemID, true)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), activityTimeout)
+		defer cancel()
+		states, err := m.session.ItemActionStates(ctx, cookies, itemID)
+		if err != nil {
+			c.Post(func() {
+				m.setRemoving(itemID, false)
+				m.toastRemoveError(c, err)
+			})
+			return
+		}
+		state := states[itemID]
+		var link string
+		switch m.req.Kind {
+		case hnweb.ActivityUpvoted:
+			if state.Voted() {
+				link = state.VoteURL()
+			}
+		case hnweb.ActivityFavorites:
+			if state.Favorited() {
+				link = state.FavoriteURL()
+			}
+		}
+		if link == "" {
+			// The list was stale; the item is no longer voted/favorited.
+			c.Post(func() {
+				m.setRemoving(itemID, false)
+				m.removeItem(itemID)
+			})
+			return
+		}
+		referer := hnweb.DefaultBaseURL + "/item?id=" + strconv.Itoa(itemID)
+		updated, err := m.session.PerformAction(ctx, cookies, link, referer)
+		if err == nil {
+			if _, ok := updated[itemID]; !ok {
+				updated, err = m.session.ItemActionStates(ctx, cookies, itemID)
+			}
+		}
+		c.Post(func() {
+			m.setRemoving(itemID, false)
+			if err != nil {
+				m.toastRemoveError(c, err)
+				return
+			}
+			state := updated[itemID]
+			var removed bool
+			switch m.req.Kind {
+			case hnweb.ActivityUpvoted:
+				removed = state.HasVote() && !state.Voted()
+			case hnweb.ActivityFavorites:
+				removed = state.HasFavorite() && !state.Favorited()
+			}
+			if !removed {
+				m.toastRemoveError(c, errors.New("action not applied"))
+				return
+			}
+			m.removeItem(itemID)
+		})
+	}()
+}
+
+func (m *activityModel) removeItem(itemID int) {
+	items := m.items.Peek()
+	remaining := make([]hnweb.ActivityItem, 0, len(items))
+	for _, item := range items {
+		if item.ID != itemID {
+			remaining = append(remaining, item)
+		}
+	}
+	m.items.Set(remaining)
+}
+
+func (m *activityModel) toastRemoveError(c *ui.Context, err error) {
+	var message string
+	switch {
+	case errors.Is(err, hnweb.ErrSignedOut):
+		message = locales.ActionSignInRequired()
+	case errors.Is(err, hnweb.ErrRateLimited):
+		message = locales.ActionRateLimited()
+	case m.req.Kind == hnweb.ActivityUpvoted:
+		message = locales.ActionUpvoteFailed()
+	default:
+		message = locales.ActionFavoriteFailed()
+	}
+	c.Toast(message)
 }
 
 func (m *activityModel) launch(more string, appendRows bool) {
