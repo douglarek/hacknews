@@ -34,8 +34,11 @@ func TestBrowserSplitProgress(t *testing.T) {
 	if got := browserSplitTopBarProgress(1); got != 1 {
 		t.Errorf("the top bar ends at %v, want 1", got)
 	}
-	if got := browserSplitTopBarProgress(0.5); got <= 0.5 {
-		t.Errorf("the top bar leaves at %v by halfway, no faster than the content", got)
+	if got := browserSplitTopBarProgress(0.1); got <= 0.5 {
+		t.Errorf("the top bar is only %v gone after 10%% of the split", got)
+	}
+	if got := browserSplitTopBarProgress(browserSplitTopBarEnd); got != 1 {
+		t.Errorf("the top bar is %v gone at its early exit point, want 1", got)
 	}
 }
 

@@ -306,8 +306,6 @@ func browserDomainMenuButton(openSystem, copyLink func()) ui.Element {
 }
 
 func (a *App) browserSourceSheet(source *linkSource, onClose func(), scroll *ui.Signal[browserScrollEvent]) {
-	c := ui.Current()
-	safe := c.SafeArea()
 	// height follows the finger and eases to the next stop when the handle
 	// is let go. The sheet starts with its natural height and switches to
 	// this value on the first press, once that height is measured.
@@ -471,14 +469,6 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func(), scroll *ui.
 				})
 			}).
 			Ref(&sheet)
-		// Extend the sheet's surface under the system's bottom inset, in the
-		// flow so the settled handle and the browser controls above it never
-		// slide into the system's gesture area.
-		ui.Box().Style(
-			s.Width(s.Fill),
-			s.Height(func() float32 { return safe.Get().Bottom }),
-			s.Background(s.Palette.Surface),
-		)
 	})
 }
 

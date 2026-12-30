@@ -362,7 +362,9 @@ func browserSource(a *App) (linkSource, bool) {
 func TestBrowserControlsClearBottomInset(t *testing.T) {
 	a, _, story := linkedFixture(t, "https://example.com/feed-story")
 	tt := newShellTester(t, a, 900)
-	tt.SetInsets(0, 0, 48, 0)
+	// A phone's status bar and gesture bar insets; the browser must stay
+	// inside the content area they leave.
+	tt.SetInsets(48, 0, 34, 0)
 	tt.Frame()
 	openLinkedFixture(t, a, tt, story, "the outside link")
 	if err := tt.Click(locales.StoryReadArticle()); err != nil {
@@ -373,12 +375,25 @@ func TestBrowserControlsClearBottomInset(t *testing.T) {
 		t.Fatal(err)
 	}
 	settleRoute(tt)
+	safeBottom := float32(900 - 34)
 	closeButton, ok := tt.Find(locales.ActionClose())
 	if !ok {
 		t.Fatal("the browser close button is not findable")
 	}
-	if closeButton.Y+closeButton.H > 900-48+0.5 {
-		t.Errorf("the close button sinks into the bottom inset: %v, safe edge at %v", closeButton, 900-48)
+	if closeButton.Y+closeButton.H > safeBottom+0.5 {
+		t.Errorf("the close button sinks into the bottom inset: %v, safe edge at %v", closeButton, safeBottom)
+	}
+	handle, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the collapsed source handle is not findable")
+	}
+	// The sheet's 1 DIP top border sits at its outer edge, so the handle
+	// may extend one DIP past it.
+	if handle.Y+handle.H > safeBottom+1 {
+		t.Errorf("the collapsed source handle sinks into the bottom inset: %v, safe edge at %v", handle, safeBottom)
+	}
+	if handle.Y+handle.H < safeBottom-1 {
+		t.Errorf("the collapsed source handle floats above the bottom inset: %v, safe edge at %v", handle, safeBottom)
 	}
 }
 

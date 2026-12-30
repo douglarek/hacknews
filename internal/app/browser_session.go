@@ -21,6 +21,10 @@ const (
 	// sheet does not sit beside the story's content as two footers.
 	browserSplitCoverStart float32 = 0.55
 	browserSplitCoverEnd   float32 = 0.90
+	// The top bar has only its own height to travel, while the content
+	// travels the rest of the screen. Finishing the bar's exit early keeps
+	// it from lingering over the opening browser.
+	browserSplitTopBarEnd float32 = 0.30
 )
 
 func splitSmooth(t float32) float32 {
@@ -28,12 +32,12 @@ func splitSmooth(t float32) float32 {
 	return t * t * (3 - 2*t)
 }
 
-// browserSplitTopBarProgress lets the story top bar leave ahead of the
-// content: its title should be gone by the time the discussion has slid
-// down, not linger over the opening browser.
+// browserSplitTopBarProgress lets the story top bar leave well before the
+// content has slid far: its title is gone almost at once, and the bar
+// itself has finished leaving once a third of the split has passed.
 func browserSplitTopBarProgress(p float32) float32 {
-	p = min(max(p, 0), 1)
-	return 1 - (1-p)*(1-p)*(1-p)
+	t := min(max(p/browserSplitTopBarEnd, 0), 1)
+	return 1 - (1-t)*(1-t)*(1-t)
 }
 
 // browserSplitGapBottom is the lower edge of the browser's growing window
@@ -81,9 +85,21 @@ type browserSession struct {
 
 // browserOverlayFrame puts the browser between the top bar and content of
 // the story page above it. As the split opens, the clip grows from the seam
-// at the top bar's edge until the browser fills the window.
+// at the top bar's edge until the browser fills the content area. The
+// overlay is laid out inside the system's safe area, so the source sheet
+// and the controls stay above the bottom inset; only the sheet's surface
+// extends under it.
 func (a *App) browserOverlayFrame(body func()) {
 	c := ui.Current()
+	safe := c.SafeArea()
+	// The shell the overlay lives in already sits inside the top and bottom
+	// system insets. Everything the browser lays out is in that content
+	// area, never the full window height.
+	contentHeight := func() float32 {
+		s := safe.Get()
+		return max(0, c.Size().Get().Height-s.Top-s.Bottom)
+	}
+	bottomInset := func() float32 { return safe.Get().Bottom }
 	progress := func() float32 { return min(max(a.browserSplit.Get(), 0), 1) }
 	gapTop := func() float32 {
 		if c.Size().Get().Height <= detailTopBarHeight {
@@ -92,12 +108,12 @@ func (a *App) browserOverlayFrame(body func()) {
 		return detailTopBarHeight * (1 - browserSplitTopBarProgress(progress()))
 	}
 	gapHeight := func() float32 {
-		h := c.Size().Get().Height
+		h := contentHeight()
 		if h <= detailTopBarHeight {
 			return 0
 		}
 		p := progress()
-		return browserSplitGapBottom(p, h) - detailTopBarHeight*(1-p)
+		return browserSplitGapBottom(p, h) - gapTop()
 	}
 	ui.Column().
 		Style(
@@ -105,8 +121,7 @@ func (a *App) browserOverlayFrame(body func()) {
 			style.Left(0),
 			style.Right(0),
 			style.Top(0),
-			style.Bottom(0),
-			style.Overflow(style.Clip),
+			style.Height(func() float32 { return contentHeight() + bottomInset() }),
 		).
 		Children(func() {
 			ui.Column().
@@ -125,10 +140,24 @@ func (a *App) browserOverlayFrame(body func()) {
 							style.Left(0),
 							style.Right(0),
 							style.Top(func() float32 { return -gapTop() }),
-							style.Height(func() float32 { return c.Size().Get().Height }),
+							style.Height(contentHeight),
 						).
 						Children(body)
 				})
+			// Keep the sheet's surface under the system's bottom inset. It
+			// paints only that inset area, below the content the browser
+			// lays out, so the handle and controls never sit in it.
+			ui.Box().Style(
+				style.Position(style.Absolute),
+				style.Left(0),
+				style.Right(0),
+				style.Top(contentHeight),
+				style.Height(bottomInset),
+				style.Background(style.Palette.Surface),
+				ui.LiveOpacity(func() float32 {
+					return 1 - browserSplitContentOpacity(progress())
+				}),
+			)
 		})
 }
 

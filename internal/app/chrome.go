@@ -316,19 +316,26 @@ func (a *App) storyPageWithTopBar(title func() string, actions func(), content f
 	}
 	c := ui.Current()
 	ui.Column().
-		Style(pageStyle).
+		Style(pageStyle, s.Overflow(s.Clip)).
 		Hidden(func() bool { return split.Get() >= 0.999 }).
 		Children(func() {
 			bar := a.detailTopBar(title, actions)
-			bar.Style(ui.LivePose(func() s.Transform {
-				return s.Transform{Y: -detailTopBarHeight * browserSplitTopBarProgress(split.Get())}
-			}))
+			bar.Style(
+				ui.LivePose(func() s.Transform {
+					return s.Transform{Y: -detailTopBarHeight * browserSplitTopBarProgress(split.Get())}
+				}),
+				ui.LiveOpacity(func() float32 {
+					return 1 - browserSplitTopBarProgress(split.Get())
+				}),
+			)
 			ui.Column().
 				Style(s.Width(s.Fill), s.Grow(1)).
 				Style(
 					ui.LivePose(func() s.Transform {
 						p := min(max(split.Get(), 0), 1)
-						return s.Transform{Y: max(0, c.Size().Get().Height-detailTopBarHeight) * p}
+						safe := c.SafeArea().Get()
+						contentHeight := max(0, c.Size().Get().Height-safe.Top-safe.Bottom)
+						return s.Transform{Y: max(0, contentHeight-detailTopBarHeight) * p}
 					}),
 					ui.LiveOpacity(func() float32 {
 						return browserSplitContentOpacity(min(max(split.Get(), 0), 1))
