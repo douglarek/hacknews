@@ -151,6 +151,17 @@ type fakeAccountSession struct {
 	activityFunc     func(ctx context.Context, cookies []*http.Cookie, username string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error)
 	activityCalls    int
 	activityRequests []hnweb.ActivityRequest
+
+	actionStatesFunc func(ctx context.Context, cookies []*http.Cookie, itemID int) (map[int]hnweb.ItemActions, error)
+	performFunc      func(ctx context.Context, cookies []*http.Cookie, link, referer string) (map[int]hnweb.ItemActions, error)
+	actionStateCalls []int
+	performCalls     []fakeActionCall
+}
+
+type fakeActionCall struct {
+	Link    string
+	Referer string
+	Cookies int
 }
 
 func newFakeAccountSession() *fakeAccountSession {
@@ -216,6 +227,44 @@ func (f *fakeAccountSession) activityState() (calls int, requests []hnweb.Activi
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.activityCalls, slices.Clone(f.activityRequests)
+}
+
+func (f *fakeAccountSession) ItemActionStates(ctx context.Context, cookies []*http.Cookie, itemID int) (map[int]hnweb.ItemActions, error) {
+	f.mu.Lock()
+	f.actionStateCalls = append(f.actionStateCalls, itemID)
+	fn := f.actionStatesFunc
+	f.mu.Unlock()
+	if fn == nil {
+		return nil, hnweb.ErrSignedOut
+	}
+	return fn(ctx, cookies, itemID)
+}
+
+func (f *fakeAccountSession) PerformAction(ctx context.Context, cookies []*http.Cookie, link, referer string) (map[int]hnweb.ItemActions, error) {
+	f.mu.Lock()
+	f.performCalls = append(f.performCalls, fakeActionCall{Link: link, Referer: referer, Cookies: len(cookies)})
+	fn := f.performFunc
+	f.mu.Unlock()
+	if fn == nil {
+		return nil, hnweb.ErrSignedOut
+	}
+	return fn(ctx, cookies, link, referer)
+}
+
+func (f *fakeAccountSession) serveActions(
+	states func(ctx context.Context, cookies []*http.Cookie, itemID int) (map[int]hnweb.ItemActions, error),
+	perform func(ctx context.Context, cookies []*http.Cookie, link, referer string) (map[int]hnweb.ItemActions, error),
+) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.actionStatesFunc = states
+	f.performFunc = perform
+}
+
+func (f *fakeAccountSession) actionStateCallsSnapshot() (stateCalls []int, performCalls []fakeActionCall) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.actionStateCalls), slices.Clone(f.performCalls)
 }
 
 func (f *fakeAccountSession) signIn(username string) {

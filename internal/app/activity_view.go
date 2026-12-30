@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +47,21 @@ var (
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
 		s.Cursor(s.CursorPointer),
+	)
+	activityRemoveButtonStyle = s.Of(
+		s.Width(40),
+		s.Height(40),
+		s.Padding(0),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Radius(20),
+		s.Margin(0, 6, 0, 0),
+		s.Background(s.Palette.Background),
+		s.TextColor(brandSolid),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+		s.NoShrink(true),
 	)
 )
 
@@ -108,17 +124,20 @@ type activityWatchState struct {
 }
 
 // accountActivityPage shows one of the four activity lists. The lists that
-// hold both submissions and comments get a segmented control; the others
-// show their one list directly. Both models belong to the page and stay
-// alive while it is in the router's history, so switching segments or
-// opening a story and coming back keeps what was loaded.
+// hold both submissions and comments show those as two pages that swipe
+// left and right, with a segmented control that follows the visible page.
+// The others show their one list directly. Both models belong to the page
+// and stay alive while it is in the router's history, so switching pages
+// or opening a story and coming back keeps what was loaded.
 func (a *App) accountActivityPage(r *ui.Route, kind hnweb.ActivityKind) {
 	c := ui.Current()
 	tabs := kind == hnweb.ActivityUpvoted || kind == hnweb.ActivityFavorites
-	tab := ui.NewSignal(0)
+	initialTab := 0
 	if kind == hnweb.ActivityThreads {
-		tab.Set(1)
+		initialTab = 1
 	}
+	tab := ui.NewSignal(initialTab)
+	pages := ui.NewScrollState()
 	mSub := newActivityModel(a.account.session, hnweb.ActivityRequest{Kind: kind})
 	mCom := newActivityModel(a.account.session, hnweb.ActivityRequest{Kind: kind, Comments: true})
 	ui.OnCleanup(func() {
@@ -138,6 +157,13 @@ func (a *App) accountActivityPage(r *ui.Route, kind hnweb.ActivityKind) {
 
 	start := func(state activityWatchState) {
 		if !state.active || !state.signedIn || state.username == "" {
+			return
+		}
+		if tabs {
+			// Both pages are reachable by a swipe without a tap first, so
+			// both start loading as soon as the page opens.
+			mSub.Start(c, state.username)
+			mCom.Start(c, state.username)
 			return
 		}
 		if state.tab == 1 {
@@ -176,12 +202,13 @@ func (a *App) accountActivityPage(r *ui.Route, kind hnweb.ActivityKind) {
 		case accountCheckFailed:
 			a.accountCheckFailedView()
 		case accountSignedIn, accountSignOutFailed:
-			a.accountActivityBody(kind, tabs, tab, mSub, mCom)
+			a.accountActivityBody(kind, tabs, tab, pages, mSub, mCom)
 		}
 	})
 }
 
-func (a *App) accountActivityBody(kind hnweb.ActivityKind, tabs bool, tab *ui.Signal[int], mSub, mCom *activityModel) {
+func (a *App) accountActivityBody(kind hnweb.ActivityKind, tabs bool, tab *ui.Signal[int], pages *ui.ScrollState, mSub, mCom *activityModel) {
+	c := ui.Current()
 	ui.Column().Style(pageStyle).Children(func() {
 		if tabs {
 			ui.Column().
@@ -227,14 +254,86 @@ func (a *App) accountActivityBody(kind hnweb.ActivityKind, tabs bool, tab *ui.Si
 					}
 				})
 		}
-		ui.Dynamic(func() {
-			if tab.Get() == 1 {
-				a.activityListView(mCom)
-			} else {
-				a.activityListView(mSub)
-			}
-		})
+		if tabs {
+			// Keep both lists mounted side by side in one paged strip, the
+			// same way the feeds page, so a swipe moves between submissions
+			// and comments. The segmented control and the strip point at
+			// the same page in both directions.
+			lastPage := tab.Peek()
+			strip := ui.Row().ScrollSnap(s.SnapPaged).TrackScroll(pages).Scrollbars(false)
+			strip.Style(
+				s.Direction(s.Horizontal),
+				s.Width(s.Fill),
+				s.Grow(1),
+				s.Overflow(s.ScrollX),
+			).Children(func() {
+				for index, model := range []*activityModel{mSub, mCom} {
+					ui.Box().Style(
+						s.Width(func() float32 { return c.Size().Get().Width }),
+						s.Height(s.Fill),
+						s.NoShrink(true),
+						s.SnapAlign(s.Start),
+					).Children(func() {
+						ui.Column().
+							Style(s.Width(s.Fill), s.Height(s.Fill)).
+							Hidden(func() bool { return !activityPageShown(c, pages, index, tab) }).
+							Children(func() { a.activityListView(model) })
+					})
+				}
+			})
+			ui.Watch(func() int {
+				width := c.Size().Get().Width
+				if width <= 0 {
+					return -1
+				}
+				// Follow the page that covers most of the viewport, so the
+				// segments turn with the content rather than waiting for a
+				// snap to come to rest.
+				page := int(math.Round(float64(pages.X() / width)))
+				if page < 0 || page > 1 {
+					return -1
+				}
+				return page
+			}, func(page, _ int) {
+				if page >= 0 {
+					lastPage = page
+					if page != tab.Peek() {
+						tab.Set(page)
+					}
+				}
+			})
+			ui.Watch(func() int { return tab.Get() }, func(index, _ int) {
+				if index == lastPage || (index != 0 && index != 1) {
+					return
+				}
+				lastPage = index
+				if width := c.Size().Get().Width; width > 0 {
+					pages.ScrollTo(float32(index)*width, 0)
+				}
+			})
+		} else {
+			ui.Dynamic(func() {
+				if tab.Get() == 1 {
+					a.activityListView(mCom)
+				} else {
+					a.activityListView(mSub)
+				}
+			})
+		}
 	})
+}
+
+// activityPageShown reports whether an activity list's page overlaps its
+// strip's viewport. The half-DIP slack keeps a page whose edge only touches
+// the viewport hidden.
+func activityPageShown(c *ui.Context, pages *ui.ScrollState, index int, tab *ui.Signal[int]) bool {
+	width := c.Size().Get().Width
+	if width <= 0 {
+		return index == tab.Peek()
+	}
+	x := pages.X()
+	start := float32(index) * width
+	return x < start+width-0.5 && x+width > start+0.5
 }
 
 type activityListRowKind uint8
@@ -243,7 +342,6 @@ const (
 	activityListStory activityListRowKind = iota
 	activityListComment
 	activityListMore
-	activityListEnd
 )
 
 type activityListRow struct {
@@ -276,8 +374,6 @@ func (a *App) activityListView(m *activityModel) {
 		case len(items) == 0:
 		case m.hasMore.Get() || m.loadingMore.Get() || m.loadMoreFailed.Get():
 			out = append(out, activityListRow{Key: "more", Kind: activityListMore})
-		default:
-			out = append(out, activityListRow{Key: "end", Kind: activityListEnd})
 		}
 		return out
 	}, nil)
@@ -293,20 +389,29 @@ func (a *App) activityListView(m *activityModel) {
 					activityErrorView(m)
 				})
 			}, func() {
-				ui.Show(func() bool { return len(m.items.Get()) == 0 }, func() {
+				ui.Show(func() bool {
+					return len(m.items.Get()) == 0 &&
+						!m.hasMore.Get() && !m.loadingMore.Get() && !m.loadMoreFailed.Get()
+				}, func() {
 					activityEmptyView(m)
 				}, func() {
 					list := ui.List(rows, func(r activityListRow) string { return r.Key }, func(r activityListRow, _ ui.ListRow) {
 						switch r.Kind {
 						case activityListStory:
 							story := activityStory(r.Item)
-							a.storyRowButton(story, r.Rank, now, locale, func() { a.openStory(nil, story) })
+							if m.canRemove() {
+								ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+									btn := a.storyRowButton(story, r.Rank, now, locale, func() { a.openActivityStory(story.ID) })
+									btn.Style(s.Grow(1))
+									a.activityRemoveButton(m, c, r.Item, false)
+								})
+							} else {
+								a.storyRowButton(story, r.Rank, now, locale, func() { a.openActivityStory(story.ID) })
+							}
 						case activityListComment:
-							a.activityCommentRow(r.Item, now, locale)
+							a.activityCommentRow(m, r.Item, now, locale)
 						case activityListMore:
 							activityMoreRow(m)
-						case activityListEnd:
-							activityCaughtUpRow()
 						}
 					}).Style(s.Grow(1)).Overscan(3).EstimatedRowHeight(130)
 					list.Scrollbars(false)
@@ -316,7 +421,19 @@ func (a *App) activityListView(m *activityModel) {
 	})
 }
 
-func (a *App) activityCommentRow(item hnweb.ActivityItem, now time.Time, locale string) {
+// openActivityStory opens a story from the user's activity lists. Those
+// pages carry the story's title and metadata but not its kids, so the
+// story is opened through the linked-story route, which loads the full
+// item and its comments from the API. Opening the partial activity item
+// directly would show a story with no comments until it was refreshed.
+func (a *App) openActivityStory(storyID int) {
+	if storyID <= 0 {
+		return
+	}
+	a.router.Push("/story/" + strconv.Itoa(storyID))
+}
+
+func (a *App) activityCommentRow(m *activityModel, item hnweb.ActivityItem, now time.Time, locale string) {
 	c := ui.Current()
 	storyTitle := strings.TrimSpace(item.StoryTitle)
 	if storyTitle == "" {
@@ -362,7 +479,59 @@ func (a *App) activityCommentRow(item hnweb.ActivityItem, now time.Time, locale 
 			})
 		})
 		body.Selectable()
+		if m.canRemove() {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.Justify(s.End),
+				s.Padding(0, 0, 6, 8),
+			).Children(func() {
+				a.activityRemoveButton(m, c, item, true)
+			})
+		}
 	})
+}
+
+func activityRemoveLabel(m *activityModel, item hnweb.ActivityItem, comment bool) string {
+	unvote := m.req.Kind == hnweb.ActivityUpvoted
+	if comment {
+		if item.By == "" {
+			if unvote {
+				return locales.ActionUnvote()
+			}
+			return locales.ActionUnfavorite()
+		}
+		if unvote {
+			return locales.ActionUnvoteComment(item.By)
+		}
+		return locales.ActionUnfavoriteComment(item.By)
+	}
+	if unvote {
+		return locales.ActionUnvoteStory()
+	}
+	return locales.ActionUnfavoriteStory()
+}
+
+func (a *App) activityRemoveButton(m *activityModel, c *ui.Context, item hnweb.ActivityItem, comment bool) ui.Element {
+	pending := func() bool { return m.removingFor(item.ID) }
+	label := activityRemoveLabel(m, item, comment)
+	icon := iconStar
+	if m.req.Kind == hnweb.ActivityUpvoted {
+		icon = iconVoteUp
+	}
+	btn := ui.ButtonBase().
+		Label(label).
+		Tooltip(label).
+		Style(activityRemoveButtonStyle).
+		Disabled(pending).
+		OnClick(func() { m.Remove(c, item.ID) })
+	btn.Children(func() {
+		ui.Show(pending, func() {
+			ui.Spinner().Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.TextMuted))
+		}, func() {
+			ui.Icon(icon).Style(s.Width(20), s.Height(20), s.TextColor(brandSolid))
+		})
+	})
+	return btn
 }
 
 func activityCommentLabel(item hnweb.ActivityItem, storyTitle string) string {
@@ -416,19 +585,6 @@ func activityMoreRow(m *activityModel) {
 				})
 			})
 		})
-	})
-}
-
-func activityCaughtUpRow() {
-	ui.Row().Style(
-		s.Width(s.Fill),
-		s.Align(s.Center),
-		s.Justify(s.Center),
-		s.Gap(7),
-		s.Padding(22, 16, 28, 16),
-	).Children(func() {
-		ui.Icon(iconCheck).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.Success))
-		ui.Text(locales.FeedCaughtUp()).Style(metaText)
 	})
 }
 

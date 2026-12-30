@@ -73,6 +73,11 @@ type storyDetail struct {
 	translation    translationState
 	translationRev *ui.Signal[int]
 
+	// actions holds the vote and favorite links Hacker News renders for
+	// this story and its comments. They are per-session and come from the
+	// website's item page, not from the read-only API.
+	actions *itemActionsModel
+
 	// ctx is canceled when the page is discarded. Translation requests
 	// derive from it, so a page the reader left stops waiting.
 	ctx    context.Context
@@ -90,6 +95,7 @@ func newStoryDetail(a *App, tab *feedTab, story hn.Item) *storyDetail {
 		newComments:    ui.NewSignal(0),
 		jumpTo:         ui.NewSignal(0),
 		translationRev: ui.NewSignal(0),
+		actions:        newItemActionsModel(a.account.session, story.ID),
 	}
 }
 
@@ -140,6 +146,27 @@ func (a *App) storyView(d *storyDetail) {
 	d.store = newThreadStore(a.api, c, d.roots, d.focusRootID)
 	d.scroll = ui.NewScrollState()
 	ui.OnCleanup(d.store.Close)
+	// The account state is checked when the account page opens; a reader
+	// who starts on a story needs it too so the vote and favorite controls
+	// appear once the session is known.
+	state := a.account.state.Peek()
+	if state.kind == accountChecking {
+		a.account.Start(c)
+	}
+	if activitySignedIn(state) {
+		d.actions.Start(c, state.username)
+	}
+	ui.Watch(func() string {
+		state := a.account.state.Get()
+		if !activitySignedIn(state) {
+			return ""
+		}
+		return state.username
+	}, func(username, _ string) {
+		if username != "" {
+			d.actions.Start(c, username)
+		}
+	})
 
 	// The header, the discussion label and the thread's rows are one
 	// virtualized list, so the story title scrolls away to give comments
@@ -259,6 +286,13 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 		d.textExpanded = ui.NewSignal(false)
 	}
 	expanded := d.textExpanded
+	// A link post with text has one more icon in its action row. Its icons
+	// are a little tighter so the whole row still fits beside the main
+	// action on a phone.
+	iconStyle, iconGap := storyIconButtonStyle, float32(2)
+	if hasText && !textOnButton {
+		iconStyle, iconGap = storyCompactIconButtonStyle, 1
+	}
 
 	ui.Column().Style(
 		s.Width(s.Fill),
@@ -296,14 +330,13 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 
 		ui.Text(storyMetaLine(story, now, c.Locale())).Style(metaText, s.LineHeight(1.4))
 
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.PaddingTop(2)).Children(func() {
-			var primary ui.Element
+		ui.Row().Style(s.Width(s.Fill), s.Gap(iconGap), s.Align(s.Center), s.PaddingTop(2)).Children(func() {
 			if textOnButton {
 				// A text post has no article to read: its main action
 				// opens the post's own text under the header.
-				primary = textToggleAction(expanded)
+				textToggleAction(expanded)
 			} else {
-				primary = primaryAction(primaryLabel, iconExternal, func() {
+				storyPrimaryAction(primaryLabel, iconExternal, func() {
 					// A story submitted with a link to another Hacker News
 					// item opens that discussion here. Self posts keep
 					// View on HN going to the web page.
@@ -316,18 +349,23 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 					d.app.openExternal(c, target, source())
 				})
 			}
-			primary.Style(s.Grow(1))
+			ui.Show(d.voteShown(story.ID, story.By), func() {
+				d.storyVoteButton(story, c, iconStyle)
+			})
+			ui.Show(d.favoriteShown(story.ID), func() {
+				d.storyFavoriteButton(story, c, iconStyle)
+			})
 
 			if hasText && !textOnButton {
 				// A link post that also carries text keeps its article as
 				// the main action; the text has an icon of its own in the
 				// same row, so the header keeps its height.
-				textToggleIcon(expanded)
+				textToggleIcon(expanded, iconStyle)
 			}
 
 			if tr.canTranslate {
 				translationButton(
-					storyIconButtonStyle,
+					iconStyle,
 					tr.phase,
 					tr.showingOriginal,
 					locales.TranslationStoryAction(),
@@ -340,10 +378,10 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 					c.Toast(locales.StoryShareUnavailable())
 				}
 			})
-			share.Style(storyIconButtonStyle)
+			share.Style(iconStyle)
 
-			more := iconAction(iconDots, locales.ActionMoreStory(), nil)
-			more.Style(storyIconButtonStyle)
+			more := iconAction(iconDotsVertical, locales.ActionMoreStory(), nil)
+			more.Style(iconStyle)
 			more.Menu(func(m *ui.Menu) {
 				m.Item(locales.ActionOpenOnHN()).OnClick(func() {
 					d.app.openExternal(c, story.HackerNewsURL(), source())
@@ -396,7 +434,7 @@ func textToggleAction(expanded *ui.Signal[bool]) ui.Element {
 	label := textLabel(expanded)
 	btn := ui.ButtonBase().
 		Label(label).
-		Style(primaryActionStyle).
+		Style(storyPrimaryActionStyle).
 		OnClick(func() { expanded.Set(!expanded.Peek()) })
 	btn.Children(func() {
 		ui.Icon(iconChevronDown).Style(
@@ -410,19 +448,19 @@ func textToggleAction(expanded *ui.Signal[bool]) ui.Element {
 				return s.Attr{}
 			}),
 		)
-		ui.Text(label).Style(s.FontSize(14.5), s.FontWeight(s.Semibold), s.NoWrap(true))
+		ui.Text(label).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.MaxLines(1), s.Ellipsis("…"))
 	})
 	return btn
 }
 
 // textToggleIcon folds and unfolds the text of a link post that has some,
 // beside the Read article action it keeps.
-func textToggleIcon(expanded *ui.Signal[bool]) ui.Element {
+func textToggleIcon(expanded *ui.Signal[bool], style s.Attr) ui.Element {
 	label := textLabel(expanded)
 	btn := ui.ButtonBase().
 		Label(label).
 		Tooltip(label).
-		Style(storyIconButtonStyle).
+		Style(style).
 		OnClick(func() { expanded.Set(!expanded.Peek()) })
 	btn.Children(func() {
 		ui.Icon(iconText).Style(

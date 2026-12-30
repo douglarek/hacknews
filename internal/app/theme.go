@@ -66,7 +66,28 @@ var (
 	// header: same 40 DIP target, no circle of its own, so it sits on the
 	// wash instead of floating above it.
 	storyIconButtonStyle = s.Of(iconButtonStyle, s.Background(brandWash))
-	softButtonStyle      = s.Of(
+	// storyCompactIconButtonStyle keeps a full target with hit slop while
+	// fitting the six-icon action row of a link post that also has text.
+	storyCompactIconButtonStyle = s.Of(
+		storyIconButtonStyle,
+		s.Width(36),
+		s.Height(36),
+		s.Radius(18),
+		s.HitSlop(2),
+	)
+	// storyPrimaryActionStyle is the compact main action of a story header.
+	// It keeps the text and icon but no longer stretches across the row, so
+	// the vote, favorite and other action icons can stay full size.
+	storyPrimaryActionStyle = s.Of(
+		primaryActionStyle,
+		s.Grow(1),
+		s.MinWidth(0),
+		s.Gap(6),
+		s.Padding(8, 12),
+		s.MinHeight(40),
+		s.Radius(10),
+	)
+	softButtonStyle = s.Of(
 		s.Direction(s.Horizontal),
 		s.Align(s.Center),
 		s.Justify(s.Center),
@@ -242,6 +263,19 @@ func primaryAction(label string, icon *ui.SVG, onClick func()) ui.Element {
 			ui.Icon(icon).Style(s.Width(18), s.Height(18), s.NoShrink(true))
 		}
 		ui.Text(label).Style(s.FontSize(14.5), s.FontWeight(s.Semibold), s.NoWrap(true))
+	})
+	return btn
+}
+
+// storyPrimaryAction is primaryAction in the compact story header form: the
+// same label and leading icon, at the height of the action icons beside it.
+func storyPrimaryAction(label string, icon *ui.SVG, onClick func()) ui.Element {
+	btn := ui.ButtonBase().Label(label).OnClick(onClick).Style(storyPrimaryActionStyle)
+	btn.Children(func() {
+		if icon != nil {
+			ui.Icon(icon).Style(s.Width(18), s.Height(18), s.NoShrink(true))
+		}
+		ui.Text(label).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.MaxLines(1), s.Ellipsis("…"))
 	})
 	return btn
 }
