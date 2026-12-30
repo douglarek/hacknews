@@ -280,8 +280,13 @@ func parseFavoriteLink(anchor *html.Node, u *url.URL, states map[int]ItemActions
 	}
 	text := strings.ToLower(strings.TrimSpace(nodeText(anchor)))
 	anchorID := strings.ToLower(attrValue(anchor, "id"))
-	unfavorite := how == "un" || strings.HasPrefix(anchorID, "unfave") ||
-		strings.Contains(text, "unfavorite")
+	// Hacker News writes the reverse link as "un-favorite" in some places.
+	// Compare the words without separators so both spellings count.
+	compactText := strings.NewReplacer("-", "", " ", "", "_", "").Replace(text)
+	compactID := strings.NewReplacer("-", "", " ", "", "_", "").Replace(anchorID)
+	unfavorite := strings.HasPrefix(how, "un") ||
+		strings.Contains(compactID, "unfave") ||
+		strings.Contains(compactText, "unfavorite")
 	if unfavorite {
 		entry.Unfavorite = u.RequestURI()
 	} else {

@@ -305,12 +305,7 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 		if title == "" {
 			title = locales.FeedUntitled()
 		}
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(2)).Children(func() {
-			ui.Show(d.voteShown(story.ID, story.By), func() {
-				d.storyVoteButton(story, c)
-			})
-			ui.Text(title).Style(largeTitleText, s.Grow(1))
-		})
+		ui.Text(title).Style(largeTitleText)
 		if tr.phase == translationReady {
 			translationNote(
 				translationNoteText(tr.sourceLanguage, tr.showingOriginal),
@@ -350,6 +345,9 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 			}
 			primary.Style(s.Grow(1))
 
+			ui.Show(d.voteShown(story.ID, story.By), func() {
+				d.storyVoteButton(story, c)
+			})
 			ui.Show(d.favoriteShown(story.ID), func() {
 				d.storyFavoriteButton(story, c)
 			})

@@ -19,7 +19,7 @@ const actionItemPage = `<!doctype html><html><body>` + activityPagetop + `
   | <a href="item?id=101">7&nbsp;comments</a>
 </span></td></tr>
 <tr class="athing comtr" id="201"><td><table><tr><td class="default">
-  <div><span class="comhead"><a href="user?id=bob">bob</a> <span class="age" title="2026-12-29T21:00:00"><a href="item?id=201">1 hour ago</a></span><span class="navs"> | <a href="fave?id=201&amp;how=un">unfavorite</a></span></span></div>
+  <div><span class="comhead"><a href="user?id=bob">bob</a> <span class="age" title="2026-12-29T21:00:00"><a href="item?id=201">1 hour ago</a></span><span class="navs"> | <a href="fave?id=201">un-favorite</a></span></span></div>
   <div class="comment"><div class="commtext">First comment</div></div>
 </td></tr></table></td>
 <td class="votelinks"><a id="un_201" href="vote?id=201&amp;how=un&amp;goto=item%3Fid%3D100%23201">unvote</a></td></tr>
@@ -73,7 +73,7 @@ func TestItemActionStatesReadsLinksAndState(t *testing.T) {
 	if !comment.Voted() || comment.VoteUn != "/vote?id=201&how=un&goto=item%3Fid%3D100%23201" {
 		t.Errorf("comment 201 = %+v, want voted with unvote link", comment)
 	}
-	if !comment.Favorited() || comment.FavoriteKnown == false || comment.Unfavorite != "/fave?id=201&how=un" {
+	if !comment.Favorited() || comment.FavoriteKnown == false || comment.Unfavorite != "/fave?id=201" {
 		t.Errorf("comment 201 favorite = %+v, want unfavorite link", comment)
 	}
 	second := states[202]
