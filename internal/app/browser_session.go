@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"time"
 
 	"github.com/douglarek/hacknews/internal/locales"
 	"github.com/egoist/mygo"
@@ -11,8 +12,9 @@ import (
 
 // browserSplitAnimation moves the source page's top bar and content apart
 // while the browser comes out between them, and back together as it leaves.
-// A spring without overshoot keeps the two halves from crossing.
-var browserSplitAnimation = ui.Smooth
+// An eased curve over the whole motion makes both halves visibly travel;
+// a spring would spend most of its travel in the first few frames.
+var browserSplitAnimation = ui.Animation{Duration: 420 * time.Millisecond, Ease: ui.EaseInOut}
 
 const (
 	// The browser starts as an exact gap between the top bar and the
@@ -21,10 +23,10 @@ const (
 	// sheet does not sit beside the story's content as two footers.
 	browserSplitCoverStart float32 = 0.55
 	browserSplitCoverEnd   float32 = 0.90
-	// The top bar has only its own height to travel, while the content
-	// travels the rest of the screen. Finishing the bar's exit early keeps
-	// it from lingering over the opening browser.
-	browserSplitTopBarEnd float32 = 0.30
+	// The top bar leaves as the browser finishes opening: the split is
+	// visible for the whole motion, with the bar's seam leading the gap,
+	// and its last strip goes as the browser covers the story content.
+	browserSplitTopBarEnd float32 = 0.90
 )
 
 func splitSmooth(t float32) float32 {
@@ -32,12 +34,11 @@ func splitSmooth(t float32) float32 {
 	return t * t * (3 - 2*t)
 }
 
-// browserSplitTopBarProgress lets the story top bar leave well before the
-// content has slid far: its title is gone almost at once, and the bar
-// itself has finished leaving once a third of the split has passed.
+// browserSplitTopBarProgress moves the story top bar up with the split, so
+// it stays visible as one half of the tear until the browser has covered
+// the content.
 func browserSplitTopBarProgress(p float32) float32 {
-	t := min(max(p/browserSplitTopBarEnd, 0), 1)
-	return 1 - (1-t)*(1-t)*(1-t)
+	return min(max(p/browserSplitTopBarEnd, 0), 1)
 }
 
 // browserSplitGapBottom is the lower edge of the browser's growing window
