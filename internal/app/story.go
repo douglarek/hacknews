@@ -289,7 +289,7 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 	// A link post with text has one more icon in its action row. Its icons
 	// are a little tighter so the whole row (and the compact main action)
 	// still fits beside it on a phone.
-	iconStyle, iconGap := storyIconButtonStyle, float32(4)
+	iconStyle, iconGap := storyIconButtonStyle, float32(2)
 	if hasText && !textOnButton {
 		iconStyle, iconGap = storyCompactIconButtonStyle, 1
 	}
@@ -334,7 +334,7 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 
 			ui.Text(storyMetaLine(story, now, c.Locale())).Style(metaText, s.LineHeight(1.4))
 
-			ui.Row().Style(s.Width(s.Fill), s.Gap(iconGap), s.Align(s.Center), s.PaddingTop(2), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(iconGap), s.Align(s.Center), s.PaddingTop(2)).Children(func() {
 				if textOnButton {
 					// A text post has no article to read: its main action
 					// opens the post's own text under the header.
@@ -353,8 +353,6 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 						d.app.openExternal(c, target, source())
 					})
 				}
-				ui.Box().Style(s.Grow(1))
-
 				ui.Show(d.voteShown(story.ID, story.By), func() {
 					d.storyVoteButton(story, c, iconStyle)
 				})
@@ -445,8 +443,8 @@ func textToggleAction(expanded *ui.Signal[bool]) ui.Element {
 		OnClick(func() { expanded.Set(!expanded.Peek()) })
 	btn.Children(func() {
 		ui.Icon(iconChevronDown).Style(
-			s.Width(16),
-			s.Height(16),
+			s.Width(18),
+			s.Height(18),
 			s.NoShrink(true),
 			s.Dynamic(func() s.Attr {
 				if expanded.Get() {
@@ -455,7 +453,7 @@ func textToggleAction(expanded *ui.Signal[bool]) ui.Element {
 				return s.Attr{}
 			}),
 		)
-		ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.NoWrap(true))
+		ui.Text(label).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.MaxLines(1), s.Ellipsis("…"))
 	})
 	return btn
 }

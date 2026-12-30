@@ -80,6 +80,8 @@ var (
 	// the vote, favorite and other action icons can stay full size.
 	storyPrimaryActionStyle = s.Of(
 		primaryActionStyle,
+		s.Grow(1),
+		s.MinWidth(0),
 		s.Gap(6),
 		s.Padding(8, 12),
 		s.MinHeight(40),
@@ -271,9 +273,9 @@ func storyPrimaryAction(label string, icon *ui.SVG, onClick func()) ui.Element {
 	btn := ui.ButtonBase().Label(label).OnClick(onClick).Style(storyPrimaryActionStyle)
 	btn.Children(func() {
 		if icon != nil {
-			ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true))
+			ui.Icon(icon).Style(s.Width(18), s.Height(18), s.NoShrink(true))
 		}
-		ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.NoWrap(true))
+		ui.Text(label).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.MaxLines(1), s.Ellipsis("…"))
 	})
 	return btn
 }
