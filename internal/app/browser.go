@@ -63,6 +63,9 @@ func (a *App) openInAppBrowser(raw string, source linkSource) {
 		pageTitle: ui.NewSignal(""),
 	})
 	a.browserSplit.Jump(0)
+	if a.browserDismiss != nil {
+		a.browserDismiss.Jump(0)
+	}
 	a.browserSplit.Animate(1, browserSplitAnimation)
 }
 
@@ -78,6 +81,9 @@ func (a *App) closeBrowser() {
 	// A browser closed before its opening frame never moved the split, so
 	// there is no value change for the session's watch to see.
 	if a.browserSplit.Peek() <= 0.001 {
+		if a.browserDismiss != nil {
+			a.browserDismiss.Jump(0)
+		}
 		a.browser.Set(nil)
 	}
 }
