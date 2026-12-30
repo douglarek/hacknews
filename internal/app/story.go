@@ -61,6 +61,10 @@ type storyDetail struct {
 	refreshing    *ui.Signal[bool]
 	fetching      bool
 	refreshQueued bool
+	// refreshQuiet suppresses the next refresh's own toast when a
+	// successful delete already told the reader what happened.
+	refreshQuiet       bool
+	refreshQueuedQuiet bool
 
 	// newComments is how many comments the last successful refresh found
 	// that were not there before, and newAnchor the first of them in
@@ -82,6 +86,9 @@ type storyDetail struct {
 	// composer owns this page's comment drafts and submission state.
 	composer *commentComposer
 
+	// deleter confirms and performs deletion of the reader's own comment.
+	deleter *commentDeleter
+
 	// ctx is canceled when the page is discarded. Translation requests
 	// derive from it, so a page the reader left stops waiting.
 	ctx    context.Context
@@ -102,6 +109,7 @@ func newStoryDetail(a *App, tab *feedTab, story hn.Item) *storyDetail {
 		actions:        newItemActionsModel(a.account.session, story.ID),
 	}
 	d.composer = newCommentComposer(a, d, story.ID)
+	d.deleter = newCommentDeleter(a, d, story.ID)
 	return d
 }
 
@@ -261,6 +269,7 @@ func (a *App) storyView(d *storyDetail) {
 			})
 		})
 		d.commentComposerSheet(c)
+		d.commentDeleteSheet(c)
 	})
 }
 

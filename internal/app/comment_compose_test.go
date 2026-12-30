@@ -108,7 +108,7 @@ func TestCommentReplyPostsAndRefreshesThread(t *testing.T) {
 	if d.composer.draft.Peek() != "" {
 		t.Errorf("draft = %q, want it cleared after posting", d.composer.draft.Peek())
 	}
-	if _, ok := d.composer.drafts[parent.ID]; ok {
+	if _, ok := d.composer.drafts[commentDraftKey{parent: parent.ID}]; ok {
 		t.Error("saved draft remains after posting")
 	}
 	if got := api.freshItemCalls[story.ID]; got == 0 {
@@ -183,7 +183,7 @@ func TestCommentComposerKeepsDraftOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, "draft saved when the editor closes", func() bool {
-		_, saved := d.composer.drafts[parent.ID]
+		_, saved := d.composer.drafts[commentDraftKey{parent: parent.ID}]
 		return !d.composer.open.Peek() && saved
 	})
 	tt.Advance(time.Second)

@@ -69,9 +69,18 @@ func (d *storyDetail) commentComposerSheet(c *ui.Context) {
 
 func (m *commentComposer) composerBody(c *ui.Context) {
 	storyTitle := func() string { return m.detail.story.Get().Title }
+	submitLabel := func() string {
+		if m.target.Get().edit {
+			return locales.ActionSaveComment()
+		}
+		return locales.ActionPostComment()
+	}
 	ui.Column().Style(commentComposerBodyStyle).Children(func() {
 		ui.Text(func() string {
 			target := m.target.Get()
+			if target.edit {
+				return locales.ActionEditComment()
+			}
 			if target.story {
 				return locales.ActionAddComment()
 			}
@@ -84,18 +93,25 @@ func (m *commentComposer) composerBody(c *ui.Context) {
 		ui.Show(func() bool { return storyTitle() != "" }, func() {
 			ui.Text(storyTitle).Style(metaText, s.MaxLines(2), s.LineHeight(1.35))
 		})
-		area := ui.TextArea(m.draft).
-			Placeholder(locales.CommentComposePlaceholder()).
-			OnChange(func() {
-				if m.errMsg.Peek() != "" {
-					m.errMsg.Set("")
-				}
-			}).
-			Label(locales.CommentInputLabel()).
-			AutoFocus()
-		area.Style(commentComposeInputStyle).Disabled(m.submitting)
-		ui.Show(func() bool { return m.errMsg.Get() != "" }, func() {
-			ui.Text(func() string { return m.errMsg.Get() }).Style(commentComposeErrorStyle)
+		ui.Show(m.editLoading, func() {
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+				ui.Spinner().Style(s.Width(20), s.Height(20))
+				ui.Text(locales.CommentEditLoading()).Style(metaText)
+			})
+		}, func() {
+			area := ui.TextArea(m.draft).
+				Placeholder(locales.CommentComposePlaceholder()).
+				OnChange(func() {
+					if m.errMsg.Peek() != "" {
+						m.errMsg.Set("")
+					}
+				}).
+				Label(locales.CommentInputLabel()).
+				AutoFocus()
+			area.Style(commentComposeInputStyle).Disabled(m.submitting)
+			ui.Show(func() bool { return m.errMsg.Get() != "" }, func() {
+				ui.Text(func() string { return m.errMsg.Get() }).Style(commentComposeErrorStyle)
+			})
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.NoShrink(true)).Children(func() {
 			cancel := ui.ButtonBase().
@@ -111,15 +127,15 @@ func (m *commentComposer) composerBody(c *ui.Context) {
 				)
 			})
 			post := ui.ButtonBase().
-				Label(locales.ActionPostComment()).
+				Label(submitLabel).
 				Style(commentPostButtonStyle).
-				Disabled(m.submitting).
+				Disabled(func() bool { return m.submitting.Get() || m.editLoading.Get() }).
 				OnClick(func() { m.Submit(c) })
 			post.Children(func() {
 				ui.Show(m.submitting, func() {
 					ui.Spinner().Style(s.Width(18), s.Height(18), s.TextColor(onBrand))
 				}, func() {
-					ui.Text(locales.ActionPostComment()).Style(
+					ui.Text(submitLabel).Style(
 						s.FontSize(14.5),
 						s.FontWeight(s.Semibold),
 						s.NoWrap(true),

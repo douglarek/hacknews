@@ -1466,6 +1466,66 @@ func (msgs Messages) ActionPostComment() string {
 	return Catalog.Format(msgs.locale, "actionPostComment", nil)
 }
 
+// ActionEdit says "Edit"
+// in the language the app shows.
+func ActionEdit() string {
+	return Catalog.Say("actionEdit", nil)
+}
+
+// ActionEdit says "Edit"
+// in the language of msgs.
+func (msgs Messages) ActionEdit() string {
+	return Catalog.Format(msgs.locale, "actionEdit", nil)
+}
+
+// ActionEditComment says "Edit comment"
+// in the language the app shows.
+func ActionEditComment() string {
+	return Catalog.Say("actionEditComment", nil)
+}
+
+// ActionEditComment says "Edit comment"
+// in the language of msgs.
+func (msgs Messages) ActionEditComment() string {
+	return Catalog.Format(msgs.locale, "actionEditComment", nil)
+}
+
+// ActionDelete says "Delete"
+// in the language the app shows.
+func ActionDelete() string {
+	return Catalog.Say("actionDelete", nil)
+}
+
+// ActionDelete says "Delete"
+// in the language of msgs.
+func (msgs Messages) ActionDelete() string {
+	return Catalog.Format(msgs.locale, "actionDelete", nil)
+}
+
+// ActionDeleteComment says "Delete comment"
+// in the language the app shows.
+func ActionDeleteComment() string {
+	return Catalog.Say("actionDeleteComment", nil)
+}
+
+// ActionDeleteComment says "Delete comment"
+// in the language of msgs.
+func (msgs Messages) ActionDeleteComment() string {
+	return Catalog.Format(msgs.locale, "actionDeleteComment", nil)
+}
+
+// ActionSaveComment says "Save"
+// in the language the app shows.
+func ActionSaveComment() string {
+	return Catalog.Say("actionSaveComment", nil)
+}
+
+// ActionSaveComment says "Save"
+// in the language of msgs.
+func (msgs Messages) ActionSaveComment() string {
+	return Catalog.Format(msgs.locale, "actionSaveComment", nil)
+}
+
 // ActionTryAgain says "Try again"
 // in the language the app shows.
 func ActionTryAgain() string {
@@ -2172,6 +2232,90 @@ func CommentUnavailable() string {
 // in the language of msgs.
 func (msgs Messages) CommentUnavailable() string {
 	return Catalog.Format(msgs.locale, "commentUnavailable", nil)
+}
+
+// CommentEditLoading says "Loading comment…"
+// in the language the app shows.
+func CommentEditLoading() string {
+	return Catalog.Say("commentEditLoading", nil)
+}
+
+// CommentEditLoading says "Loading comment…"
+// in the language of msgs.
+func (msgs Messages) CommentEditLoading() string {
+	return Catalog.Format(msgs.locale, "commentEditLoading", nil)
+}
+
+// CommentEditUnavailable says "Hacker News no longer allows editing this comment. It may be too old."
+// in the language the app shows.
+func CommentEditUnavailable() string {
+	return Catalog.Say("commentEditUnavailable", nil)
+}
+
+// CommentEditUnavailable says "Hacker News no longer allows editing this comment. It may be too old."
+// in the language of msgs.
+func (msgs Messages) CommentEditUnavailable() string {
+	return Catalog.Format(msgs.locale, "commentEditUnavailable", nil)
+}
+
+// CommentEditFailed says "The edit didn't go through. Your draft is still here; try again."
+// in the language the app shows.
+func CommentEditFailed() string {
+	return Catalog.Say("commentEditFailed", nil)
+}
+
+// CommentEditFailed says "The edit didn't go through. Your draft is still here; try again."
+// in the language of msgs.
+func (msgs Messages) CommentEditFailed() string {
+	return Catalog.Format(msgs.locale, "commentEditFailed", nil)
+}
+
+// CommentDeleteTitle says "Delete this comment?"
+// in the language the app shows.
+func CommentDeleteTitle() string {
+	return Catalog.Say("commentDeleteTitle", nil)
+}
+
+// CommentDeleteTitle says "Delete this comment?"
+// in the language of msgs.
+func (msgs Messages) CommentDeleteTitle() string {
+	return Catalog.Format(msgs.locale, "commentDeleteTitle", nil)
+}
+
+// CommentDeleteUnavailable says "Hacker News no longer allows this comment to be deleted. It may be too old or have replies."
+// in the language the app shows.
+func CommentDeleteUnavailable() string {
+	return Catalog.Say("commentDeleteUnavailable", nil)
+}
+
+// CommentDeleteUnavailable says "Hacker News no longer allows this comment to be deleted. It may be too old or have replies."
+// in the language of msgs.
+func (msgs Messages) CommentDeleteUnavailable() string {
+	return Catalog.Format(msgs.locale, "commentDeleteUnavailable", nil)
+}
+
+// CommentDeleteFailed says "The comment couldn't be deleted. Try again."
+// in the language the app shows.
+func CommentDeleteFailed() string {
+	return Catalog.Say("commentDeleteFailed", nil)
+}
+
+// CommentDeleteFailed says "The comment couldn't be deleted. Try again."
+// in the language of msgs.
+func (msgs Messages) CommentDeleteFailed() string {
+	return Catalog.Format(msgs.locale, "commentDeleteFailed", nil)
+}
+
+// CommentDeletedNotice says "Comment deleted. Hacker News may take a moment to reflect that."
+// in the language the app shows.
+func CommentDeletedNotice() string {
+	return Catalog.Say("commentDeletedNotice", nil)
+}
+
+// CommentDeletedNotice says "Comment deleted. Hacker News may take a moment to reflect that."
+// in the language of msgs.
+func (msgs Messages) CommentDeletedNotice() string {
+	return Catalog.Format(msgs.locale, "commentDeletedNotice", nil)
 }
 
 // CommentOp says "OP"

@@ -112,7 +112,7 @@ func (m *itemActionsModel) fetchStates(c *ui.Context, gen, pageID int) {
 	}()
 }
 
-func (m *itemActionsModel) merge(states map[int]hnweb.ItemActions, withReplies bool) {
+func (m *itemActionsModel) merge(states map[int]hnweb.ItemActions, withThreadInfo bool) {
 	if len(states) == 0 {
 		return
 	}
@@ -123,13 +123,19 @@ func (m *itemActionsModel) merge(states map[int]hnweb.ItemActions, withReplies b
 	}
 	changed := false
 	for id, state := range states {
-		if !withReplies {
+		if !withThreadInfo {
 			// Only the story's own discussion page carries the reply forms
-			// and links for its comments. A lazy comment page or an action
+			// and comment management links. A lazy comment page or an action
 			// answer must not erase what that page said.
 			if old, ok := next[id]; ok {
 				state.Reply = old.Reply
 				state.ReplyKnown = old.ReplyKnown
+				if state.Edit == "" {
+					state.Edit = old.Edit
+				}
+				if state.Delete == "" {
+					state.Delete = old.Delete
+				}
 			} else {
 				state.Reply = false
 				state.ReplyKnown = false

@@ -14,22 +14,42 @@ import (
 	"golang.org/x/net/html"
 )
 
-// ErrCommentNotPosted reports that Hacker News answered the comment POST
-// without accepting the comment.
-var ErrCommentNotPosted = errors.New("hnweb: comment was not accepted")
+var (
+	// ErrCommentNotPosted reports that Hacker News answered the comment POST
+	// without accepting the comment.
+	ErrCommentNotPosted = errors.New("hnweb: comment was not accepted")
+	// ErrCommentUnavailable reports that Hacker News did not offer a reply
+	// form for the item: its comments may be closed or the item may be gone.
+	ErrCommentUnavailable = errors.New("hnweb: reply form unavailable")
+	// ErrCommentEditUnavailable reports that Hacker News no longer offers
+	// an edit form for the comment.
+	ErrCommentEditUnavailable = errors.New("hnweb: comment edit form unavailable")
+	// ErrCommentEditRejected reports that Hacker News answered an edit
+	// request without accepting the edit.
+	ErrCommentEditRejected = errors.New("hnweb: comment edit was not accepted")
+	// ErrCommentDeleteUnavailable reports that Hacker News did not offer
+	// the form that confirms deleting the comment.
+	ErrCommentDeleteUnavailable = errors.New("hnweb: comment delete confirmation unavailable")
+	// ErrCommentDeleteRejected reports that Hacker News answered a delete
+	// request without accepting the deletion.
+	ErrCommentDeleteRejected = errors.New("hnweb: comment delete was not accepted")
+)
 
-// ErrCommentUnavailable reports that Hacker News did not offer a reply
-// form for the item: its comments may be closed or the item may be gone.
-var ErrCommentUnavailable = errors.New("hnweb: reply form unavailable")
+type formSubmit struct {
+	name  string
+	value string
+}
 
-// commentForm is the reply form Hacker News rendered for one parent. The
-// fields are kept as the page gave them, so their tokens (including hmac)
-// stay the site's own.
+// commentForm is a reply, edit or delete-confirmation form Hacker News
+// rendered for one item. The fields are kept as the page gave them, so
+// their tokens (including hmac) stay the site's own.
 type commentForm struct {
-	action   *url.URL
-	page     *url.URL
-	fields   url.Values
-	textName string
+	action    *url.URL
+	page      *url.URL
+	fields    url.Values
+	textName  string
+	textValue string
+	submits   []formSubmit
 }
 
 // PostComment adds a comment to a story or a comment. Hacker News' API is
@@ -68,24 +88,18 @@ func (s *Session) PostComment(ctx context.Context, parentID, storyID int, text s
 // preferred for every parent; for a story, the item page is a fallback in
 // case HN does not render a reply page for stories.
 func (s *Session) commentForm(ctx context.Context, parentID, storyID int) (commentForm, error) {
-	replyURL, err := url.JoinPath(s.client.baseURL.String(), "reply")
-	if err != nil {
-		return commentForm{}, fmt.Errorf("hnweb: build reply URL: %w", err)
-	}
-	u, err := url.Parse(replyURL)
-	if err != nil {
-		return commentForm{}, fmt.Errorf("hnweb: parse reply URL: %w", err)
-	}
-	q := u.Query()
-	q.Set("id", strconv.Itoa(parentID))
 	gotoPath := "item?id=" + strconv.Itoa(storyID)
 	if parentID != storyID {
 		gotoPath += "#" + strconv.Itoa(parentID)
 	}
-	q.Set("goto", gotoPath)
-	u.RawQuery = q.Encode()
-
-	body, pageURL, err := s.getPage(ctx, u.String(), "")
+	target, err := s.urlForPath("reply", url.Values{
+		"id":   {strconv.Itoa(parentID)},
+		"goto": {gotoPath},
+	})
+	if err != nil {
+		return commentForm{}, err
+	}
+	body, pageURL, err := s.getPage(ctx, target, "")
 	if err != nil {
 		return commentForm{}, err
 	}
@@ -93,18 +107,11 @@ func (s *Session) commentForm(ctx context.Context, parentID, storyID int) (comme
 		return form, nil
 	}
 	if parentID == storyID {
-		itemURL, err := url.JoinPath(s.client.baseURL.String(), "item")
+		itemURL, err := s.urlForPath("item", url.Values{"id": {strconv.Itoa(storyID)}})
 		if err != nil {
-			return commentForm{}, fmt.Errorf("hnweb: build item URL: %w", err)
+			return commentForm{}, err
 		}
-		item, err := url.Parse(itemURL)
-		if err != nil {
-			return commentForm{}, fmt.Errorf("hnweb: parse item URL: %w", err)
-		}
-		iq := item.Query()
-		iq.Set("id", strconv.Itoa(storyID))
-		item.RawQuery = iq.Encode()
-		body, pageURL, err = s.getPage(ctx, item.String(), "")
+		body, pageURL, err = s.getPage(ctx, itemURL, "")
 		if err != nil {
 			return commentForm{}, err
 		}
@@ -115,9 +122,126 @@ func (s *Session) commentForm(ctx context.Context, parentID, storyID int) (comme
 	return commentForm{}, ErrCommentUnavailable
 }
 
+// CommentEditText reads Hacker News' edit form for one of the account's
+// comments and returns the text it put in the form.
+func (s *Session) CommentEditText(ctx context.Context, commentID int) (string, error) {
+	if commentID <= 0 {
+		return "", fmt.Errorf("hnweb: invalid comment id %d", commentID)
+	}
+	form, err := s.commentEditForm(ctx, commentID)
+	if err != nil {
+		return "", err
+	}
+	return form.textValue, nil
+}
+
+// EditComment replaces the text of one of the account's comments. It
+// reads a fresh edit form so its hmac is current, keeps the form's hidden
+// fields, and submits the new text to that form's own action.
+func (s *Session) EditComment(ctx context.Context, commentID int, text string) error {
+	if commentID <= 0 {
+		return fmt.Errorf("hnweb: invalid comment id %d", commentID)
+	}
+	if strings.TrimSpace(text) == "" {
+		return errors.New("hnweb: empty comment")
+	}
+	form, err := s.commentEditForm(ctx, commentID)
+	if err != nil {
+		return err
+	}
+	values := form.fields.Clone()
+	values.Set(form.textName, textareaText(text))
+	body, finalURL, err := s.postForm(ctx, form, values)
+	if err != nil {
+		return err
+	}
+	if finalURL.Path == "/xedit" && !hasHNHeader(body) {
+		return ErrCommentEditRejected
+	}
+	return nil
+}
+
+// DeleteComment deletes one of the account's comments. Hacker News first
+// serves a confirmation form; this submits its Yes choice.
+func (s *Session) DeleteComment(ctx context.Context, commentID, storyID int) error {
+	if commentID <= 0 || storyID <= 0 {
+		return fmt.Errorf("hnweb: invalid comment ids comment=%d story=%d", commentID, storyID)
+	}
+	target, err := s.urlForPath("delete-confirm", url.Values{
+		"id":   {strconv.Itoa(commentID)},
+		"goto": {"item?id=" + strconv.Itoa(storyID)},
+	})
+	if err != nil {
+		return err
+	}
+	body, pageURL, err := s.getPage(ctx, target, "")
+	if err != nil {
+		return err
+	}
+	form, ok := findForm(pageURL, body, "/xdelete", func(form commentForm) bool {
+		return form.fields.Get("id") == strconv.Itoa(commentID)
+	})
+	if !ok {
+		return ErrCommentDeleteUnavailable
+	}
+	yes, ok := form.yesSubmit()
+	if !ok {
+		return ErrCommentDeleteUnavailable
+	}
+	values := form.fields.Clone()
+	if yes.name != "" {
+		values.Set(yes.name, yes.value)
+	}
+	_, finalURL, err := s.postForm(ctx, form, values)
+	if err != nil {
+		return err
+	}
+	if finalURL.Path == "/xdelete" || finalURL.Path == "/delete-confirm" {
+		return ErrCommentDeleteRejected
+	}
+	return nil
+}
+
+func (s *Session) commentEditForm(ctx context.Context, commentID int) (commentForm, error) {
+	target, err := s.urlForPath("edit", url.Values{"id": {strconv.Itoa(commentID)}})
+	if err != nil {
+		return commentForm{}, err
+	}
+	body, pageURL, err := s.getPage(ctx, target, "")
+	if err != nil {
+		return commentForm{}, err
+	}
+	form, ok := findForm(pageURL, body, "/xedit", func(form commentForm) bool {
+		return form.fields.Get("id") == strconv.Itoa(commentID) && form.textName != ""
+	})
+	if !ok {
+		return commentForm{}, ErrCommentEditUnavailable
+	}
+	return form, nil
+}
+
+func (f commentForm) yesSubmit() (formSubmit, bool) {
+	for _, submit := range f.submits {
+		if strings.EqualFold(strings.TrimSpace(submit.value), "yes") {
+			return submit, true
+		}
+	}
+	return formSubmit{}, false
+}
+
 // findCommentForm finds the same-origin POST form whose action is
 // /comment and whose parent field names wantParent.
 func findCommentForm(pageURL *url.URL, body []byte, wantParent int) (commentForm, bool) {
+	return findForm(pageURL, body, "/comment", func(form commentForm) bool {
+		return form.textName != "" && form.fields.Get("parent") == strconv.Itoa(wantParent)
+	})
+}
+
+// findForm finds the first same-origin POST form whose action path is
+// wantAction and which match accepts. Fields keep the page's tokens and
+// values; submit buttons and the first named textarea are kept separately
+// for forms such as edit and delete confirmation.
+func findForm(pageURL *url.URL, body []byte, wantAction string, match func(commentForm) bool) (commentForm, bool) {
 	doc, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
 		return commentForm{}, false
@@ -131,11 +255,10 @@ func findCommentForm(pageURL *url.URL, body []byte, wantParent int) (commentForm
 			return
 		}
 		action, ok := resolveLink(pageURL, attrValue(n, "action"))
-		if !ok || !sameOrigin(action, pageURL) || action.Path != "/comment" {
+		if !ok || !sameOrigin(action, pageURL) || action.Path != wantAction {
 			return
 		}
-		fields := make(url.Values)
-		var textName string
+		form := commentForm{action: action, page: pageURL, fields: make(url.Values)}
 		walkNodes(n, func(node *html.Node) {
 			if node.Type != html.ElementNode {
 				return
@@ -147,34 +270,62 @@ func findCommentForm(pageURL *url.URL, body []byte, wantParent int) (commentForm
 					return
 				}
 				switch strings.ToLower(attrValue(node, "type")) {
-				case "submit", "button", "reset", "image", "file":
+				case "submit":
+					form.submits = append(form.submits, formSubmit{
+						name:  name,
+						value: attrValue(node, "value"),
+					})
+					return
+				case "button", "reset", "image", "file":
 					return
 				case "checkbox", "radio":
 					if _, checked := attr(node, "checked"); !checked {
 						return
 					}
 				}
-				fields.Add(name, attrValue(node, "value"))
+				form.fields.Add(name, attrValue(node, "value"))
+			case "button":
+				name := attrValue(node, "name")
+				typ := strings.ToLower(attrValue(node, "type"))
+				if name == "" || (typ != "" && typ != "submit") {
+					return
+				}
+				value := attrValue(node, "value")
+				if value == "" {
+					value = strings.TrimSpace(nodeText(node))
+				}
+				form.submits = append(form.submits, formSubmit{name: name, value: value})
 			case "textarea":
-				if textName == "" {
-					textName = attrValue(node, "name")
+				if name := attrValue(node, "name"); name != "" && form.textName == "" {
+					form.textName = name
+					form.textValue = nodeText(node)
 				}
 			}
 		})
-		if textName == "" || fields.Get("parent") != strconv.Itoa(wantParent) {
+		if !match(form) {
 			return
 		}
-		forms = append(forms, commentForm{
-			action:   action,
-			page:     pageURL,
-			fields:   fields,
-			textName: textName,
-		})
+		forms = append(forms, form)
 	})
 	if len(forms) == 0 {
 		return commentForm{}, false
 	}
 	return forms[0], true
+}
+
+func (s *Session) urlForPath(path string, query url.Values) (string, error) {
+	joined, err := url.JoinPath(s.client.baseURL.String(), path)
+	if err != nil {
+		return "", fmt.Errorf("hnweb: build %s URL: %w", path, err)
+	}
+	u, err := url.Parse(joined)
+	if err != nil {
+		return "", fmt.Errorf("hnweb: parse %s URL: %w", path, err)
+	}
+	if len(query) > 0 {
+		u.RawQuery = query.Encode()
+	}
+	return u.String(), nil
 }
 
 // textareaText sends line endings as a browser form does.

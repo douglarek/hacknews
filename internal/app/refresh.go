@@ -27,6 +27,10 @@ type refreshedComment struct {
 // again through the fresh endpoints, bypassing the client cache. It runs off
 // the main thread and posts the answers back to applyRefresh.
 func (d *storyDetail) refresh() {
+	d.startRefresh(false)
+}
+
+func (d *storyDetail) startRefresh(quiet bool) {
 	s := d.store
 	if s == nil || s.closed || d.fetching {
 		return
@@ -35,6 +39,7 @@ func (d *storyDetail) refresh() {
 	if story.ID <= 0 {
 		return
 	}
+	d.refreshQuiet = quiet
 	ids := s.refreshable()
 	d.fetching = true
 	d.refreshing.Set(true)
@@ -56,9 +61,25 @@ func (d *storyDetail) refreshAfterPost() {
 	}
 	if d.fetching {
 		d.refreshQueued = true
+		d.refreshQueuedQuiet = false
 		return
 	}
-	d.refresh()
+	d.startRefresh(false)
+}
+
+// refreshAfterDelete refreshes the thread after the reader deletes a
+// comment. Its result is quiet because the caller shows the deletion
+// notice; the notice already explains that Hacker News may lag.
+func (d *storyDetail) refreshAfterDelete() {
+	if d.store == nil || d.store.closed {
+		return
+	}
+	if d.fetching {
+		d.refreshQueued = true
+		d.refreshQueuedQuiet = true
+		return
+	}
+	d.startRefresh(true)
 }
 
 // fetchFreshComments reads the given comments through the fresh endpoint,
@@ -98,14 +119,20 @@ func (d *storyDetail) applyRefresh(fresh hn.Item, storyErr error, comments []ref
 	d.refreshing.Set(false)
 	queued := d.refreshQueued
 	d.refreshQueued = false
+	queuedQuiet := d.refreshQueuedQuiet
+	d.refreshQueuedQuiet = false
+	quiet := d.refreshQuiet
+	d.refreshQuiet = false
 	if s == nil || s.closed {
 		return
 	}
 	if queued {
-		defer d.refresh()
+		defer d.startRefresh(queuedQuiet)
 	}
 	if storyErr != nil {
-		s.c.Toast(locales.StoryRefreshFailed())
+		if !quiet {
+			s.c.Toast(locales.StoryRefreshFailed())
+		}
 		return
 	}
 	oldStory := d.story.Peek()
@@ -203,13 +230,15 @@ func (d *storyDetail) applyRefresh(fresh hn.Item, storyErr error, comments []ref
 		d.newComments.Set(0)
 		d.newAnchor = 0
 	}
-	switch {
-	case failed > 0:
-		s.c.Toast(locales.StoryRefreshPartial())
-	case count > 0 && anchor != 0:
-		s.c.Toast(locales.StoryRefreshedNew(count))
-	default:
-		s.c.Toast(locales.StoryRefreshed())
+	if !quiet {
+		switch {
+		case failed > 0:
+			s.c.Toast(locales.StoryRefreshPartial())
+		case count > 0 && anchor != 0:
+			s.c.Toast(locales.StoryRefreshedNew(count))
+		default:
+			s.c.Toast(locales.StoryRefreshed())
+		}
 	}
 }
 

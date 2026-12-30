@@ -11,14 +11,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const commentPostTimeout = 30 * time.Second
+const commentRequestTimeout = 30 * time.Second
 
 // commentTarget names what a composer adds to: a story (a new root
-// comment) or a comment (a reply).
+// comment), a comment (a reply), or an existing comment being edited.
 type commentTarget struct {
 	parent int
 	author string
 	story  bool
+	edit   bool
+}
+
+type commentDraftKey struct {
+	parent int
+	edit   bool
 }
 
 // commentComposer owns one page's comment drafts and submission state.
@@ -29,26 +35,29 @@ type commentComposer struct {
 	detail  *storyDetail
 	storyID int
 
-	open       *ui.Signal[bool]
-	target     *ui.Signal[commentTarget]
-	draft      *ui.Signal[string]
-	submitting *ui.Signal[bool]
-	errMsg     *ui.Signal[string]
+	open        *ui.Signal[bool]
+	target      *ui.Signal[commentTarget]
+	draft       *ui.Signal[string]
+	submitting  *ui.Signal[bool]
+	editLoading *ui.Signal[bool]
+	errMsg      *ui.Signal[string]
 
-	drafts map[int]string
+	drafts      map[commentDraftKey]string
+	editLoadGen int
 }
 
 func newCommentComposer(a *App, d *storyDetail, storyID int) *commentComposer {
 	return &commentComposer{
-		app:        a,
-		detail:     d,
-		storyID:    storyID,
-		open:       ui.NewSignal(false),
-		target:     ui.NewSignal(commentTarget{}),
-		draft:      ui.NewSignal(""),
-		submitting: ui.NewSignal(false),
-		errMsg:     ui.NewSignal(""),
-		drafts:     make(map[int]string),
+		app:         a,
+		detail:      d,
+		storyID:     storyID,
+		open:        ui.NewSignal(false),
+		target:      ui.NewSignal(commentTarget{}),
+		draft:       ui.NewSignal(""),
+		submitting:  ui.NewSignal(false),
+		editLoading: ui.NewSignal(false),
+		errMsg:      ui.NewSignal(""),
+		drafts:      make(map[commentDraftKey]string),
 	}
 }
 
@@ -60,10 +69,66 @@ func (m *commentComposer) Open(target commentTarget) {
 	if m.open.Peek() {
 		m.saveDraft()
 	}
+	m.editLoadGen++
+	m.editLoading.Set(false)
 	m.errMsg.Set("")
 	m.target.Set(target)
-	m.draft.Set(m.drafts[target.parent])
+	m.draft.Set(m.drafts[commentDraftKey{parent: target.parent}])
 	m.open.Set(true)
+}
+
+// OpenEdit shows the editor for one of the reader's comments. HN's edit
+// form carries the raw text, so it is loaded from HN before editing; a
+// draft left from an earlier failed edit is shown instead.
+func (m *commentComposer) OpenEdit(c *ui.Context, commentID int) {
+	if m == nil || c == nil || commentID <= 0 {
+		return
+	}
+	if m.open.Peek() {
+		m.saveDraft()
+	}
+	m.editLoadGen++
+	gen := m.editLoadGen
+	m.editLoading.Set(false)
+	m.errMsg.Set("")
+	target := commentTarget{parent: commentID, edit: true}
+	key := commentDraftKey{parent: commentID, edit: true}
+	if text, ok := m.drafts[key]; ok {
+		m.target.Set(target)
+		m.draft.Set(text)
+		m.open.Set(true)
+		return
+	}
+	cookies, err := m.app.account.session.Cookies()
+	if err != nil || len(cookies) == 0 {
+		c.Toast(locales.ActionSignInRequired())
+		return
+	}
+	m.target.Set(target)
+	m.draft.Set("")
+	m.editLoading.Set(true)
+	m.open.Set(true)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), commentRequestTimeout)
+		defer cancel()
+		text, err := m.app.account.session.CommentEditText(ctx, cookies, commentID)
+		c.Post(func() {
+			if gen != m.editLoadGen || m.target.Peek() != target {
+				return
+			}
+			m.editLoading.Set(false)
+			if err != nil {
+				if m.open.Peek() {
+					m.open.Set(false)
+					c.Toast(describeCommentEditError(err))
+				}
+				return
+			}
+			if m.open.Peek() {
+				m.draft.Set(text)
+			}
+		})
+	}()
 }
 
 func (m *commentComposer) Close() {
@@ -84,19 +149,20 @@ func (m *commentComposer) saveDraft() {
 	if target.parent <= 0 {
 		return
 	}
+	key := commentDraftKey{parent: target.parent, edit: target.edit}
 	text := m.draft.Peek()
 	if strings.TrimSpace(text) == "" {
-		delete(m.drafts, target.parent)
+		delete(m.drafts, key)
 		return
 	}
-	m.drafts[target.parent] = text
+	m.drafts[key] = text
 }
 
 // Submit posts the editor's text to Hacker News. The draft stays on
 // screen until the site accepts it, so a failure can be retried without
 // retyping; a successful post refreshes the discussion.
 func (m *commentComposer) Submit(c *ui.Context) {
-	if m == nil || c == nil || m.submitting.Peek() {
+	if m == nil || c == nil || m.submitting.Peek() || m.editLoading.Peek() {
 		return
 	}
 	target := m.target.Peek()
@@ -116,14 +182,22 @@ func (m *commentComposer) Submit(c *ui.Context) {
 	m.errMsg.Set("")
 	m.submitting.Set(true)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), commentPostTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), commentRequestTimeout)
 		defer cancel()
-		err := m.app.account.session.PostComment(ctx, cookies, target.parent, m.storyID, text)
+		var err error
+		if target.edit {
+			err = m.app.account.session.EditComment(ctx, cookies, target.parent, text)
+		} else {
+			err = m.app.account.session.PostComment(ctx, cookies, target.parent, m.storyID, text)
+		}
 		c.Post(func() {
 			m.submitting.Set(false)
-			sameTarget := m.target.Peek().parent == target.parent
+			sameTarget := m.target.Peek() == target
 			if err != nil {
 				message := describeCommentPostError(err)
+				if target.edit {
+					message = describeCommentEditError(err)
+				}
 				if sameTarget && m.open.Peek() {
 					m.errMsg.Set(message)
 				} else {
@@ -131,7 +205,7 @@ func (m *commentComposer) Submit(c *ui.Context) {
 				}
 				return
 			}
-			delete(m.drafts, target.parent)
+			delete(m.drafts, commentDraftKey{parent: target.parent, edit: target.edit})
 			if sameTarget {
 				m.draft.Set("")
 				m.open.Set(false)
@@ -148,6 +222,18 @@ func (m *commentComposer) refreshAfterPost() {
 }
 
 func describeCommentPostError(err error) string {
+	return describeCommentActionError(err, locales.CommentPostFailed())
+}
+
+func describeCommentEditError(err error) string {
+	return describeCommentActionError(err, locales.CommentEditFailed())
+}
+
+func describeCommentDeleteError(err error) string {
+	return describeCommentActionError(err, locales.CommentDeleteFailed())
+}
+
+func describeCommentActionError(err error, fallback string) string {
 	if errors.Is(err, hnweb.ErrSignedOut) {
 		return locales.ActionSignInRequired()
 	}
@@ -160,6 +246,18 @@ func describeCommentPostError(err error) string {
 	if errors.Is(err, hnweb.ErrCommentUnavailable) {
 		return locales.CommentUnavailable()
 	}
+	if errors.Is(err, hnweb.ErrCommentEditUnavailable) {
+		return locales.CommentEditUnavailable()
+	}
+	if errors.Is(err, hnweb.ErrCommentDeleteUnavailable) {
+		return locales.CommentDeleteUnavailable()
+	}
+	if errors.Is(err, hnweb.ErrCommentEditRejected) {
+		return locales.CommentEditFailed()
+	}
+	if errors.Is(err, hnweb.ErrCommentDeleteRejected) {
+		return locales.CommentDeleteFailed()
+	}
 	if httpErr, ok := errors.AsType[*hnweb.HTTPError](err); ok {
 		return locales.FeedErrHTTP(httpErr.Status)
 	}
@@ -169,6 +267,6 @@ func describeCommentPostError(err error) string {
 	case errors.Is(err, context.Canceled):
 		return locales.FeedErrCanceled()
 	default:
-		return locales.CommentPostFailed()
+		return fallback
 	}
 }
