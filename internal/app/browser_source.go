@@ -322,6 +322,16 @@ func browserDomainMenuButton(openSystem, copyLink func()) ui.Element {
 }
 
 func (a *App) browserSourceSheet(source *linkSource, onClose func(), scroll *ui.Signal[browserScrollEvent]) {
+	c := ui.Current()
+	safe := c.SafeArea()
+	interactive := a.browserSplit != nil && a.browserDismiss != nil
+	// travel is how far the handle must move up for the browser to close
+	// completely: the content area below the story top bar. The story page
+	// comes back underneath as the finger moves, one DIP per DIP.
+	travel := func() float32 {
+		s := safe.Get()
+		return max(1, c.Size().Get().Height-s.Top-s.Bottom-detailTopBarHeight)
+	}
 	// height follows the finger and eases to the next stop when the handle
 	// is let go. The sheet starts with its natural height and switches to
 	// this value on the first press, once that height is measured.
@@ -333,7 +343,8 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func(), scroll *ui.
 	var fullHeight float32
 	var dragStartX, dragStartY, dragStartH float32
 	var openBeforeDrag bool
-	var dragging, moved bool
+	var dragStartSplit, dragStartDismiss float32
+	var dragging, moved, upDrag bool
 
 	ensureHeight := func() {
 		if fixed.Peek() {
@@ -413,8 +424,15 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func(), scroll *ui.
 								return
 							}
 							dragging, moved = true, false
+							upDrag = false
 							openBeforeDrag = open.Peek()
 							dragStartX, dragStartY = ev.Window.X, ev.Window.Y
+							if interactive {
+								a.browserSplit.Stop()
+								a.browserDismiss.Stop()
+								dragStartSplit = a.browserSplit.Peek()
+								dragStartDismiss = a.browserDismiss.Peek()
+							}
 							ensureHeight()
 							if fullHeight <= browserSourceHandleHeight {
 								dragging = false
@@ -437,6 +455,20 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func(), scroll *ui.
 									return
 								}
 								moved = true
+								// Dragging up from the handle starts closing the
+								// browser; dragging down still collapses the
+								// source card.
+								if interactive && dy < 0 {
+									upDrag = true
+								}
+							}
+							if upDrag {
+								up := max(0, dragStartY-ev.Window.Y)
+								p := min(max(dragStartSplit-up/travel(), 0), 1)
+								d := min(max(dragStartDismiss+(dragStartSplit-p)*travel(), 0), travel())
+								a.browserSplit.Jump(p)
+								a.browserDismiss.Jump(d)
+								return
 							}
 							h := dragStartH - dy
 							if fullHeight > browserSourceHandleHeight {
@@ -451,7 +483,19 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func(), scroll *ui.
 							}
 							dragging = false
 							if !moved {
+								upDrag = false
 								toggle()
+								return
+							}
+							if upDrag {
+								up := dragStartY - ev.Window.Y
+								upDrag = false
+								if onClose != nil && up >= browserSourceDismissPull {
+									onClose()
+									return
+								}
+								a.browserSplit.Animate(1, browserSplitAnimation)
+								a.browserDismiss.Animate(0, browserSplitAnimation)
 								return
 							}
 							rawH := dragStartH - (ev.Window.Y - dragStartY)
@@ -465,7 +509,13 @@ func (a *App) browserSourceSheet(source *linkSource, onClose func(), scroll *ui.
 							if !dragging {
 								return
 							}
-							dragging, moved = false, false
+							wasUp := upDrag
+							dragging, moved, upDrag = false, false, false
+							if wasUp {
+								a.browserSplit.Animate(1, browserSplitAnimation)
+								a.browserDismiss.Animate(0, browserSplitAnimation)
+								return
+							}
 							openSheet(openBeforeDrag, browserSourceSheetAnimation)
 						}
 					},

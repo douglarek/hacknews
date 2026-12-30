@@ -81,6 +81,11 @@ type App struct {
 	// 0 at rest, 1 with the browser filling the window. shellView makes it,
 	// in the window.
 	browserSplit *ui.Animated
+	// browserDismiss lifts the browser's content with the pointer while
+	// the source handle is dragged up to close it, so the handle follows
+	// the finger as the story page comes back underneath. shellView makes
+	// it too; at rest it is 0.
+	browserDismiss *ui.Animated
 }
 
 // New builds an App whose feed requests go to api and whose account

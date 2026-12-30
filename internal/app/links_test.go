@@ -338,6 +338,12 @@ func TestStoryReadArticleOpensInAppBrowserByDefault(t *testing.T) {
 
 func openBrowserWithSource(t *testing.T) *ui.Tester {
 	t.Helper()
+	_, tt := openBrowserWithSourceApp(t)
+	return tt
+}
+
+func openBrowserWithSourceApp(t *testing.T) (*App, *ui.Tester) {
+	t.Helper()
 	a, _, story := linkedFixture(t, "https://example.com/feed-story")
 	tt := newShellTester(t, a, 900)
 	openLinkedFixture(t, a, tt, story, "the outside link")
@@ -348,7 +354,7 @@ func openBrowserWithSource(t *testing.T) *ui.Tester {
 		return tt.HasText(locales.BrowserUnavailableTitle()) && tt.HasText(locales.BrowserSourceCard())
 	})
 	settleRoute(tt)
-	return tt
+	return a, tt
 }
 
 func browserSource(a *App) (linkSource, bool) {
@@ -581,6 +587,119 @@ func TestBrowserSourceHandleSwipesUpWhenCollapsed(t *testing.T) {
 	}
 	if !tt.HasText("Feed story about links") || !tt.HasText(locales.StoryReadArticle()) {
 		t.Errorf("leaving the browser from its collapsed handle did not return to the story: %v", tt.Texts())
+	}
+}
+
+func TestBrowserHandleDragUpClosesInteractively(t *testing.T) {
+	a, tt := openBrowserWithSourceApp(t)
+	if got := a.browserSplit.Peek(); got != 1 {
+		t.Fatalf("the browser starts at split %v, want 1", got)
+	}
+	handle, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the source handle is not findable")
+	}
+	from := handle.Center()
+
+	// Dragging the handle up partway follows the finger: the split closes
+	// partway and the handle rises with the browser content.
+	tt.FingerDown(from)
+	part := ui.Point{X: from.X, Y: from.Y - 150}
+	tt.FingerMove(part)
+	tt.Frame()
+	if got := a.browserSplit.Peek(); got <= 0.5 || got >= 0.95 {
+		t.Errorf("dragging the handle up 150 DIP left the split at %v, want it partway closed", got)
+	}
+	if got := a.browserDismiss.Peek(); got <= 100 {
+		t.Errorf("the browser content lifted %v DIP with a 150 DIP drag, want it to follow the finger", got)
+	}
+	moved, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the source handle disappeared mid-drag")
+	}
+	if moved.Y >= handle.Y-100 {
+		t.Errorf("the handle did not follow the finger up: %v -> %v", handle, moved)
+	}
+
+	// Dragging further closes it further before the finger lifts.
+	further := ui.Point{X: from.X, Y: from.Y - 500}
+	tt.FingerMove(further)
+	tt.Frame()
+	if got, first := a.browserSplit.Peek(), 1-float32(150)/float32(900-detailTopBarHeight); got >= first {
+		t.Errorf("dragging further did not close further: %v -> %v", first, got)
+	}
+	tt.FingerUp(further)
+	settleRoute(tt)
+	if tt.HasText(locales.BrowserUnavailableTitle()) || tt.HasText(locales.BrowserSourceCard()) {
+		t.Errorf("releasing the upward drag did not close the browser: %v", tt.Texts())
+	}
+	if !tt.HasText("Feed story about links") || !tt.HasText(locales.StoryReadArticle()) {
+		t.Errorf("closing by the handle did not leave the story showing: %v", tt.Texts())
+	}
+	if got := a.browserDismiss.Peek(); got != 0 {
+		t.Errorf("the browser dismiss offset stayed at %v after closing", got)
+	}
+}
+
+func TestBrowserHandleShortDragUpSpringsBack(t *testing.T) {
+	a, tt := openBrowserWithSourceApp(t)
+	handle, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the source handle is not findable")
+	}
+	from := handle.Center()
+	tt.FingerDown(from)
+	short := ui.Point{X: from.X, Y: from.Y - 30}
+	tt.FingerMove(short)
+	tt.Frame()
+	if got := a.browserSplit.Peek(); got >= 1 {
+		t.Errorf("a short upward drag did not start closing the browser: split %v", got)
+	}
+	tt.FingerUp(short)
+	settleRoute(tt)
+	if got := a.browserSplit.Peek(); got != 1 {
+		t.Errorf("a short upward drag left the split at %v, want it back open", got)
+	}
+	if got := a.browserDismiss.Peek(); got != 0 {
+		t.Errorf("a short upward drag left the dismiss offset at %v", got)
+	}
+	if !tt.HasText(locales.BrowserUnavailableTitle()) || !tt.HasText(locales.BrowserSourceCard()) {
+		t.Errorf("a short upward drag closed the browser: %v", tt.Texts())
+	}
+	if !tt.HasText(locales.BrowserBackToDiscussion()) {
+		t.Errorf("the source card did not stay expanded after the spring back: %v", tt.Texts())
+	}
+	returned, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the source handle is not findable after the spring back")
+	}
+	if returned.Y < handle.Y-1 || returned.Y > handle.Y+1 {
+		t.Errorf("the source handle did not return to its place: %v, want %v", returned, handle)
+	}
+}
+
+func TestBrowserCollapsedHandleDragUpCloses(t *testing.T) {
+	a, tt := openBrowserWithSourceApp(t)
+	if err := tt.Click(locales.BrowserSourceCard()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	handle, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the collapsed source handle is not findable")
+	}
+	from := handle.Center()
+	tt.FingerDown(from)
+	up := ui.Point{X: from.X, Y: from.Y - 200}
+	tt.FingerMove(up)
+	tt.Frame()
+	if got := a.browserSplit.Peek(); got >= 0.95 {
+		t.Errorf("dragging the collapsed handle up did not start closing: split %v", got)
+	}
+	tt.FingerUp(up)
+	settleRoute(tt)
+	if tt.HasText(locales.BrowserUnavailableTitle()) || tt.HasText(locales.BrowserSourceCard()) {
+		t.Errorf("releasing the collapsed handle drag did not close the browser: %v", tt.Texts())
 	}
 }
 

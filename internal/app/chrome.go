@@ -15,6 +15,7 @@ import (
 // detail pages draw their own.
 func (a *App) shellView() {
 	a.browserSplit = ui.NewAnimated(0, browserSplitAnimation)
+	a.browserDismiss = ui.NewAnimated(0, browserSplitAnimation)
 	ui.Column().Style(pageStyle).Children(func() {
 		a.router.View(func(r *ui.Route) {
 			switch {
@@ -338,7 +339,13 @@ func (a *App) storyPageWithTopBar(title func() string, actions func(), content f
 						return s.Transform{Y: max(0, contentHeight-detailTopBarHeight) * p}
 					}),
 					ui.LiveOpacity(func() float32 {
-						return browserSplitContentOpacity(min(max(split.Get(), 0), 1))
+						p := min(max(split.Get(), 0), 1)
+						if a.browserDismiss != nil && a.browserDismiss.Get() > 0 {
+							// A handle drag to close reveals the story page
+							// from under the browser; keep it opaque then.
+							return 1
+						}
+						return browserSplitContentOpacity(p)
 					}),
 				).
 				Children(content)

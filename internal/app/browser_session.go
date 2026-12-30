@@ -98,6 +98,13 @@ func (a *App) browserOverlayFrame(body func()) {
 	}
 	bottomInset := func() float32 { return safe.Get().Bottom }
 	progress := func() float32 { return min(max(a.browserSplit.Get(), 0), 1) }
+	dismiss := func() float32 {
+		if a.browserDismiss == nil {
+			return 0
+		}
+		return max(0, a.browserDismiss.Get())
+	}
+	travel := func() float32 { return max(1, contentHeight()-detailTopBarHeight) }
 	gapTop := func() float32 {
 		if c.Size().Get().Height <= detailTopBarHeight {
 			return 0
@@ -136,7 +143,7 @@ func (a *App) browserOverlayFrame(body func()) {
 							style.Position(style.Absolute),
 							style.Left(0),
 							style.Right(0),
-							style.Top(func() float32 { return -gapTop() }),
+							style.Top(func() float32 { return -gapTop() - dismiss() }),
 							style.Height(contentHeight),
 						).
 						Children(body)
@@ -152,7 +159,11 @@ func (a *App) browserOverlayFrame(body func()) {
 				style.Height(bottomInset),
 				style.Background(style.Palette.Surface),
 				ui.LiveOpacity(func() float32 {
-					return 1 - browserSplitContentOpacity(progress())
+					opacity := 1 - browserSplitContentOpacity(progress())
+					// Once a dismiss drag lifts the sheet off the bottom,
+					// the inset under the gesture bar is no longer the
+					// sheet's surface.
+					return opacity * (1 - min(dismiss()/travel(), 1))
 				}),
 			)
 		})
@@ -164,6 +175,9 @@ func (s *browserSession) view() {
 	ui.OnCleanup(s.destroy)
 	ui.Watch(func() float32 { return a.browserSplit.Get() }, func(p float32, _ float32) {
 		if s.closing && p <= 0.001 && a.browser.Peek() == s {
+			if a.browserDismiss != nil {
+				a.browserDismiss.Jump(0)
+			}
 			a.browser.Set(nil)
 		}
 	})
