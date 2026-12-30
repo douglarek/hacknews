@@ -49,6 +49,10 @@ func (a *App) accountPage(r *ui.Route) {
 							a.accountCheckFailedView()
 						}
 					})
+					ui.Show(func() bool { return activitySignedIn(a.account.state.Get()) }, func() {
+						separator()
+						a.accountActivitySection()
+					})
 					separator()
 					a.accountLinkSetting(c)
 					if a.updates != nil && a.updates.available() {

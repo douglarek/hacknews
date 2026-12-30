@@ -575,12 +575,18 @@ func feedEmptyView(m *feedModel) {
 
 func (a *App) feedStoryRow(t *feedTab, row feedRow, now time.Time, locale string) {
 	story := row.Story
+	a.storyRowButton(story, row.Rank, now, locale, func() { a.openStory(t, story) })
+}
+
+// storyRowButton is one story in a list, shared by the feeds and the
+// account's activity lists. The rank is its place in the list shown.
+func (a *App) storyRowButton(story hn.Item, rank int, now time.Time, locale string, onClick func()) ui.Element {
 	btn := ui.ButtonBase().
 		Label(feedStoryLabel(story)).
 		Style(feedRowButtonStyle).
-		OnClick(func() { a.openStory(t, story) })
+		OnClick(onClick)
 	btn.Children(func() {
-		ui.Text(strconv.Itoa(row.Rank)).Style(
+		ui.Text(strconv.Itoa(rank)).Style(
 			s.Width(26),
 			s.FontSize(14.5),
 			s.FontWeight(s.Bold),
@@ -600,6 +606,7 @@ func (a *App) feedStoryRow(t *feedTab, row feedRow, now time.Time, locale string
 			ui.Text(feedStoryMeta(story, now, locale)).Style(metaText, s.MaxLines(2), s.LineHeight(1.35))
 		})
 	})
+	return btn
 }
 
 func feedMoreRow(m *feedModel) {

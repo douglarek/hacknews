@@ -23,7 +23,12 @@
   "feedErrHTTP": "Hacker News returned HTTP {status}. Try again in a moment.",
   "@feedErrHTTP": {
     "description": "The first load of a feed failed with an HTTP error.",
-    "placeholders": { "status": { "type": "int", "example": "503" } }
+    "placeholders": {
+      "status": {
+        "type": "int",
+        "example": "503"
+      }
+    }
   },
   "feedErrTimeout": "The request timed out. Check your connection and try again.",
   "feedErrCanceled": "The request was canceled.",
@@ -45,6 +50,23 @@
   "accountSignInUnavailableTitle": "Couldn't open Hacker News sign in",
   "accountSignInUnavailableBody": "The sign-in page isn't available here. Go back and try again.",
   "accountSignInFailedBody": "Check your connection and try again.",
+  "accountActivityTitle": "Your activity",
+  "accountSubmissions": "Submissions",
+  "accountComments": "Comments",
+  "accountUpvoted": "Upvoted",
+  "accountFavorites": "Favorites",
+  "activityListGroup": "Submissions or comments",
+  "activityFavoritesHint": "Favorites are publicly visible on Hacker News.",
+  "activityLoadMore": "Load more",
+  "activityLoadingMore": "Loading more…",
+  "activityLoadMoreFailed": "Couldn't load more. Try again.",
+  "activityLoadErrorTitle": "Couldn't load this list",
+  "activityEmptySubmissions": "No submissions yet.",
+  "activityEmptyComments": "No comments yet.",
+  "activityEmptyUpvoted": "Nothing upvoted yet.",
+  "activityEmptyFavorites": "No favorites yet.",
+  "activitySignedInBody": "Sign in again to see this list.",
+  "activityCommentLabel": "Comment by {author} on {story}: {text}",
   "settingsOpenLinks": "Open links",
   "settingsLinksInApp": "In app",
   "settingsLinksSystem": "System browser",
@@ -138,7 +160,12 @@
   "commentLevel": "Level {level}",
   "@commentLevel": {
     "description": "Shown on a deeply nested comment whose indentation is capped.",
-    "placeholders": { "level": { "type": "int", "example": "6" } }
+    "placeholders": {
+      "level": {
+        "type": "int",
+        "example": "6"
+      }
+    }
   },
   "commentShowReplies": "{count, plural, one {Show # reply} other {Show # replies}}",
   "commentMoreReplies": "{count, plural, one {Show # more reply} other {Show # more replies}}",
