@@ -68,7 +68,9 @@ func TestAccountActivitySectionOpensSubmissionsAndStory(t *testing.T) {
 	}
 	settleRoute(tt)
 	waitFor(t, tt, "story opened from activity", func() bool {
-		return tt.HasText(locales.StoryWindowDiscussion()) && tt.HasText(story.Title)
+		return tt.HasText(locales.StoryWindowDiscussion()) &&
+			tt.HasText(story.Title) &&
+			tt.HasText("Root one with")
 	})
 }
 

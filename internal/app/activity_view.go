@@ -320,12 +320,12 @@ func (a *App) activityListView(m *activityModel) {
 							story := activityStory(r.Item)
 							if m.canRemove() {
 								ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-									btn := a.storyRowButton(story, r.Rank, now, locale, func() { a.openStory(nil, story) })
+									btn := a.storyRowButton(story, r.Rank, now, locale, func() { a.openActivityStory(story.ID) })
 									btn.Style(s.Grow(1))
 									a.activityRemoveButton(m, c, r.Item, false)
 								})
 							} else {
-								a.storyRowButton(story, r.Rank, now, locale, func() { a.openStory(nil, story) })
+								a.storyRowButton(story, r.Rank, now, locale, func() { a.openActivityStory(story.ID) })
 							}
 						case activityListComment:
 							a.activityCommentRow(m, r.Item, now, locale)
@@ -340,6 +340,18 @@ func (a *App) activityListView(m *activityModel) {
 			})
 		})
 	})
+}
+
+// openActivityStory opens a story from the user's activity lists. Those
+// pages carry the story's title and metadata but not its kids, so the
+// story is opened through the linked-story route, which loads the full
+// item and its comments from the API. Opening the partial activity item
+// directly would show a story with no comments until it was refreshed.
+func (a *App) openActivityStory(storyID int) {
+	if storyID <= 0 {
+		return
+	}
+	a.router.Push("/story/" + strconv.Itoa(storyID))
 }
 
 func (a *App) activityCommentRow(m *activityModel, item hnweb.ActivityItem, now time.Time, locale string) {
