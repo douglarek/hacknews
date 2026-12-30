@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/douglarek/hacknews/internal/hnweb"
 	"github.com/douglarek/hacknews/internal/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -39,6 +40,26 @@ func (a *App) shellView() {
 			case r.Match("/account/login"):
 				r.Title(locales.AccountSignInTitle())
 				a.pageWithTopBar(locales.AccountSignInTitle, nil, func() { a.accountLoginPage(r) })
+			case r.Match("/account/submissions"):
+				r.Title(locales.AccountSubmissions())
+				a.pageWithTopBar(locales.AccountSubmissions, nil, func() {
+					a.accountActivityPage(r, hnweb.ActivitySubmitted)
+				})
+			case r.Match("/account/comments"):
+				r.Title(locales.AccountComments())
+				a.pageWithTopBar(locales.AccountComments, nil, func() {
+					a.accountActivityPage(r, hnweb.ActivityThreads)
+				})
+			case r.Match("/account/upvoted"):
+				r.Title(locales.AccountUpvoted())
+				a.pageWithTopBar(locales.AccountUpvoted, nil, func() {
+					a.accountActivityPage(r, hnweb.ActivityUpvoted)
+				})
+			case r.Match("/account/favorites"):
+				r.Title(locales.AccountFavorites())
+				a.pageWithTopBar(locales.AccountFavorites, nil, func() {
+					a.accountActivityPage(r, hnweb.ActivityFavorites)
+				})
 			case r.Match("/account"):
 				r.Title(locales.AccountWindowTitle())
 				a.pageWithTopBar(locales.AccountWindowTitle, nil, func() { a.accountPage(r) })
@@ -270,6 +291,26 @@ func (a *App) storyPage(r *ui.Route, storyID, commentID int) {
 		d.roots = route.story.Kids
 	}
 	a.storyPageWithTopBar(title, func() { refreshCommentsButton(d) }, func() { a.storyView(d) })
+}
+
+// openFullStory takes a Focus page to the whole discussion. When the
+// story page is the entry right below this Focus page, as it is for a
+// Focus opened inside a story, going back reuses that page and its
+// scroll and comment state. A Focus opened from My Activity or a comment
+// link has no story below it, so the story is opened and remembered for
+// its root comments and for Focus pages opened from it.
+func (a *App) openFullStory(d *storyDetail) {
+	story := d.story.Peek()
+	if story.ID <= 0 {
+		return
+	}
+	path := "/story/" + strconv.Itoa(story.ID)
+	if history := a.router.History(); len(history) >= 2 && history[len(history)-2] == path {
+		a.router.Back()
+		return
+	}
+	a.stories[story.ID] = storyRoute{story: story, tab: d.tab}
+	a.router.Push(path)
 }
 
 func (a *App) missingStoryPage() {

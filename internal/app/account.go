@@ -22,6 +22,7 @@ const accountCheckTimeout = 20 * time.Second
 type accountSession interface {
 	Cookies() ([]*http.Cookie, error)
 	Verify(ctx context.Context, cookies []*http.Cookie) (hnweb.Account, error)
+	Activity(ctx context.Context, cookies []*http.Cookie, username string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error)
 	Clear() error
 }
 
@@ -56,6 +57,10 @@ func (s webSession) Cookies() ([]*http.Cookie, error) {
 
 func (s webSession) Verify(ctx context.Context, cookies []*http.Cookie) (hnweb.Account, error) {
 	return s.client.NewSession(cookies).Verify(ctx)
+}
+
+func (s webSession) Activity(ctx context.Context, cookies []*http.Cookie, username string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error) {
+	return s.client.NewSession(cookies).Activity(ctx, username, req)
 }
 
 func (s webSession) Clear() error {

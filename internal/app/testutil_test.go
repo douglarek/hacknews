@@ -147,6 +147,10 @@ type fakeAccountSession struct {
 	clearErr    error
 	verifyCalls int
 	clearCalls  int
+
+	activityFunc     func(ctx context.Context, cookies []*http.Cookie, username string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error)
+	activityCalls    int
+	activityRequests []hnweb.ActivityRequest
 }
 
 func newFakeAccountSession() *fakeAccountSession {
@@ -188,6 +192,30 @@ func (f *fakeAccountSession) Clear() error {
 	f.cookies = nil
 	f.account = hnweb.Account{}
 	return nil
+}
+
+func (f *fakeAccountSession) Activity(ctx context.Context, cookies []*http.Cookie, username string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error) {
+	f.mu.Lock()
+	f.activityCalls++
+	f.activityRequests = append(f.activityRequests, req)
+	fn := f.activityFunc
+	f.mu.Unlock()
+	if fn == nil {
+		return hnweb.ActivityPage{}, hnweb.ErrSignedOut
+	}
+	return fn(ctx, cookies, username, req)
+}
+
+func (f *fakeAccountSession) serveActivity(fn func(ctx context.Context, cookies []*http.Cookie, username string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.activityFunc = fn
+}
+
+func (f *fakeAccountSession) activityState() (calls int, requests []hnweb.ActivityRequest) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.activityCalls, slices.Clone(f.activityRequests)
 }
 
 func (f *fakeAccountSession) signIn(username string) {

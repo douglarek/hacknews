@@ -530,6 +530,210 @@ func (msgs Messages) AccountSignInFailedBody() string {
 	return Catalog.Format(msgs.locale, "accountSignInFailedBody", nil)
 }
 
+// AccountActivityTitle says "Your activity"
+// in the language the app shows.
+func AccountActivityTitle() string {
+	return Catalog.Say("accountActivityTitle", nil)
+}
+
+// AccountActivityTitle says "Your activity"
+// in the language of msgs.
+func (msgs Messages) AccountActivityTitle() string {
+	return Catalog.Format(msgs.locale, "accountActivityTitle", nil)
+}
+
+// AccountSubmissions says "Submissions"
+// in the language the app shows.
+func AccountSubmissions() string {
+	return Catalog.Say("accountSubmissions", nil)
+}
+
+// AccountSubmissions says "Submissions"
+// in the language of msgs.
+func (msgs Messages) AccountSubmissions() string {
+	return Catalog.Format(msgs.locale, "accountSubmissions", nil)
+}
+
+// AccountComments says "Comments"
+// in the language the app shows.
+func AccountComments() string {
+	return Catalog.Say("accountComments", nil)
+}
+
+// AccountComments says "Comments"
+// in the language of msgs.
+func (msgs Messages) AccountComments() string {
+	return Catalog.Format(msgs.locale, "accountComments", nil)
+}
+
+// AccountUpvoted says "Upvoted"
+// in the language the app shows.
+func AccountUpvoted() string {
+	return Catalog.Say("accountUpvoted", nil)
+}
+
+// AccountUpvoted says "Upvoted"
+// in the language of msgs.
+func (msgs Messages) AccountUpvoted() string {
+	return Catalog.Format(msgs.locale, "accountUpvoted", nil)
+}
+
+// AccountFavorites says "Favorites"
+// in the language the app shows.
+func AccountFavorites() string {
+	return Catalog.Say("accountFavorites", nil)
+}
+
+// AccountFavorites says "Favorites"
+// in the language of msgs.
+func (msgs Messages) AccountFavorites() string {
+	return Catalog.Format(msgs.locale, "accountFavorites", nil)
+}
+
+// ActivityListGroup says "Submissions or comments"
+// in the language the app shows.
+func ActivityListGroup() string {
+	return Catalog.Say("activityListGroup", nil)
+}
+
+// ActivityListGroup says "Submissions or comments"
+// in the language of msgs.
+func (msgs Messages) ActivityListGroup() string {
+	return Catalog.Format(msgs.locale, "activityListGroup", nil)
+}
+
+// ActivityFavoritesHint says "Favorites are publicly visible on Hacker News."
+// in the language the app shows.
+func ActivityFavoritesHint() string {
+	return Catalog.Say("activityFavoritesHint", nil)
+}
+
+// ActivityFavoritesHint says "Favorites are publicly visible on Hacker News."
+// in the language of msgs.
+func (msgs Messages) ActivityFavoritesHint() string {
+	return Catalog.Format(msgs.locale, "activityFavoritesHint", nil)
+}
+
+// ActivityLoadMore says "Load more"
+// in the language the app shows.
+func ActivityLoadMore() string {
+	return Catalog.Say("activityLoadMore", nil)
+}
+
+// ActivityLoadMore says "Load more"
+// in the language of msgs.
+func (msgs Messages) ActivityLoadMore() string {
+	return Catalog.Format(msgs.locale, "activityLoadMore", nil)
+}
+
+// ActivityLoadingMore says "Loading more…"
+// in the language the app shows.
+func ActivityLoadingMore() string {
+	return Catalog.Say("activityLoadingMore", nil)
+}
+
+// ActivityLoadingMore says "Loading more…"
+// in the language of msgs.
+func (msgs Messages) ActivityLoadingMore() string {
+	return Catalog.Format(msgs.locale, "activityLoadingMore", nil)
+}
+
+// ActivityLoadMoreFailed says "Couldn't load more. Try again."
+// in the language the app shows.
+func ActivityLoadMoreFailed() string {
+	return Catalog.Say("activityLoadMoreFailed", nil)
+}
+
+// ActivityLoadMoreFailed says "Couldn't load more. Try again."
+// in the language of msgs.
+func (msgs Messages) ActivityLoadMoreFailed() string {
+	return Catalog.Format(msgs.locale, "activityLoadMoreFailed", nil)
+}
+
+// ActivityLoadErrorTitle says "Couldn't load this list"
+// in the language the app shows.
+func ActivityLoadErrorTitle() string {
+	return Catalog.Say("activityLoadErrorTitle", nil)
+}
+
+// ActivityLoadErrorTitle says "Couldn't load this list"
+// in the language of msgs.
+func (msgs Messages) ActivityLoadErrorTitle() string {
+	return Catalog.Format(msgs.locale, "activityLoadErrorTitle", nil)
+}
+
+// ActivityEmptySubmissions says "No submissions yet."
+// in the language the app shows.
+func ActivityEmptySubmissions() string {
+	return Catalog.Say("activityEmptySubmissions", nil)
+}
+
+// ActivityEmptySubmissions says "No submissions yet."
+// in the language of msgs.
+func (msgs Messages) ActivityEmptySubmissions() string {
+	return Catalog.Format(msgs.locale, "activityEmptySubmissions", nil)
+}
+
+// ActivityEmptyComments says "No comments yet."
+// in the language the app shows.
+func ActivityEmptyComments() string {
+	return Catalog.Say("activityEmptyComments", nil)
+}
+
+// ActivityEmptyComments says "No comments yet."
+// in the language of msgs.
+func (msgs Messages) ActivityEmptyComments() string {
+	return Catalog.Format(msgs.locale, "activityEmptyComments", nil)
+}
+
+// ActivityEmptyUpvoted says "Nothing upvoted yet."
+// in the language the app shows.
+func ActivityEmptyUpvoted() string {
+	return Catalog.Say("activityEmptyUpvoted", nil)
+}
+
+// ActivityEmptyUpvoted says "Nothing upvoted yet."
+// in the language of msgs.
+func (msgs Messages) ActivityEmptyUpvoted() string {
+	return Catalog.Format(msgs.locale, "activityEmptyUpvoted", nil)
+}
+
+// ActivityEmptyFavorites says "No favorites yet."
+// in the language the app shows.
+func ActivityEmptyFavorites() string {
+	return Catalog.Say("activityEmptyFavorites", nil)
+}
+
+// ActivityEmptyFavorites says "No favorites yet."
+// in the language of msgs.
+func (msgs Messages) ActivityEmptyFavorites() string {
+	return Catalog.Format(msgs.locale, "activityEmptyFavorites", nil)
+}
+
+// ActivitySignedInBody says "Sign in again to see this list."
+// in the language the app shows.
+func ActivitySignedInBody() string {
+	return Catalog.Say("activitySignedInBody", nil)
+}
+
+// ActivitySignedInBody says "Sign in again to see this list."
+// in the language of msgs.
+func (msgs Messages) ActivitySignedInBody() string {
+	return Catalog.Format(msgs.locale, "activitySignedInBody", nil)
+}
+
+// ActivityCommentLabel says "Comment by {author} on {story}: {text}"
+// in the language the app shows.
+func ActivityCommentLabel(author string, story string, text string) string {
+	return Catalog.Say("activityCommentLabel", map[string]any{"author": author, "story": story, "text": text})
+}
+
+// ActivityCommentLabel says "Comment by {author} on {story}: {text}"
+// in the language of msgs.
+func (msgs Messages) ActivityCommentLabel(author string, story string, text string) string {
+	return Catalog.Format(msgs.locale, "activityCommentLabel", map[string]any{"author": author, "story": story, "text": text})
+}
+
 // SettingsOpenLinks says "Open links"
 // in the language the app shows.
 func SettingsOpenLinks() string {
@@ -1224,6 +1428,18 @@ func ActionReload() string {
 // in the language of msgs.
 func (msgs Messages) ActionReload() string {
 	return Catalog.Format(msgs.locale, "actionReload", nil)
+}
+
+// ActionViewFullDiscussion says "View full discussion"
+// in the language the app shows.
+func ActionViewFullDiscussion() string {
+	return Catalog.Say("actionViewFullDiscussion", nil)
+}
+
+// ActionViewFullDiscussion says "View full discussion"
+// in the language of msgs.
+func (msgs Messages) ActionViewFullDiscussion() string {
+	return Catalog.Format(msgs.locale, "actionViewFullDiscussion", nil)
 }
 
 // ActionRetry says "Retry"

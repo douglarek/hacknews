@@ -52,8 +52,12 @@ func TestAccountSignedInAndSignOut(t *testing.T) {
 	if box, ok := tt.Find("alice"); !ok || box.Y > 250 {
 		t.Errorf("signed-in username is not near the top: %+v, found %v", box, ok)
 	}
-	if box, ok := tt.Find(locales.SettingsOpenLinks()); !ok || box.Y > 400 {
-		t.Errorf("link setting is not below the top account section: %+v, found %v", box, ok)
+	activityBox, activityFound := tt.Find(locales.AccountActivityTitle())
+	if !activityFound || activityBox.Y > 300 {
+		t.Errorf("activity section is not below the top account section: %+v, found %v", activityBox, activityFound)
+	}
+	if box, ok := tt.Find(locales.SettingsOpenLinks()); !ok || box.Y <= activityBox.Y {
+		t.Errorf("link setting is not below the activity section: %+v, found %v", box, ok)
 	}
 
 	if err := tt.Click(locales.AccountSignOut()); err != nil {

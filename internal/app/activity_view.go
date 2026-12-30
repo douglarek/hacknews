@@ -1,0 +1,530 @@
+package app
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/douglarek/hacknews/internal/hnhtml"
+	"github.com/douglarek/hacknews/internal/hnweb"
+	"github.com/douglarek/hacknews/internal/locales"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+var (
+	activityCardStyle = s.Of(
+		s.Width(s.Fill),
+		s.Background(s.Palette.Surface),
+		s.Radius(16),
+		s.Overflow(s.Clip),
+	)
+	activityRowStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Width(s.Fill),
+		s.Align(s.Center),
+		s.Gap(12),
+		s.Padding(14, 14),
+		s.MinHeight(52),
+		s.Background(s.Transparent),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+	)
+	activityCommentStyle = s.Of(
+		s.Width(s.Fill),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(0, 0, 1, 0),
+		s.BorderColor(s.Palette.Border),
+	)
+	activityCommentHeaderStyle = s.Of(
+		s.Direction(s.Vertical),
+		s.Width(s.Fill),
+		s.Align(s.Start),
+		s.Padding(12, 16, 6, 16),
+		s.Background(s.Palette.Background),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Cursor(s.CursorPointer),
+	)
+)
+
+func activitySignedIn(state accountState) bool {
+	return state.kind == accountSignedIn || state.kind == accountSignOutFailed
+}
+
+// accountActivitySection is the account page's list of the four lists of
+// Hacker News activity, shown once the reader is signed in.
+func (a *App) accountActivitySection() {
+	rows := []struct {
+		label string
+		icon  *ui.SVG
+		path  string
+	}{
+		{locales.AccountSubmissions(), iconText, "/account/submissions"},
+		{locales.AccountComments(), iconChat, "/account/comments"},
+		{locales.AccountUpvoted(), iconArrowUp, "/account/upvoted"},
+		{locales.AccountFavorites(), iconStar, "/account/favorites"},
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Text(locales.AccountActivityTitle()).Style(
+			s.FontSize(14),
+			s.FontWeight(s.Semibold),
+		)
+		ui.Column().Style(activityCardStyle).Children(func() {
+			for i, row := range rows {
+				row := row
+				if i > 0 {
+					separator()
+				}
+				btn := ui.ButtonBase().
+					Label(row.label).
+					Style(activityRowStyle).
+					OnClick(func() { a.router.Push(row.path) })
+				btn.Children(func() {
+					ui.Icon(row.icon).Style(s.Width(20), s.Height(20), s.TextColor(brand), s.NoShrink(true))
+					ui.Text(row.label).Style(
+						s.FontSize(15),
+						s.FontWeight(s.Medium),
+						s.Grow(1),
+					)
+					ui.Icon(iconChevronRight).Style(
+						s.Width(18),
+						s.Height(18),
+						s.TextColor(s.Palette.TextMuted),
+						s.NoShrink(true),
+					)
+				})
+			}
+		})
+	})
+}
+
+type activityWatchState struct {
+	active   bool
+	signedIn bool
+	username string
+	tab      int
+}
+
+// accountActivityPage shows one of the four activity lists. The lists that
+// hold both submissions and comments get a segmented control; the others
+// show their one list directly. Both models belong to the page and stay
+// alive while it is in the router's history, so switching segments or
+// opening a story and coming back keeps what was loaded.
+func (a *App) accountActivityPage(r *ui.Route, kind hnweb.ActivityKind) {
+	c := ui.Current()
+	tabs := kind == hnweb.ActivityUpvoted || kind == hnweb.ActivityFavorites
+	tab := ui.NewSignal(0)
+	if kind == hnweb.ActivityThreads {
+		tab.Set(1)
+	}
+	mSub := newActivityModel(a.account.session, hnweb.ActivityRequest{Kind: kind})
+	mCom := newActivityModel(a.account.session, hnweb.ActivityRequest{Kind: kind, Comments: true})
+	ui.OnCleanup(func() {
+		mSub.Close()
+		mCom.Close()
+	})
+
+	// The account page below may not have checked the session yet if this
+	// page was opened directly; check it, and check again whenever it
+	// becomes the front page, as the account page does.
+	a.account.Start(c)
+	ui.Watch(r.Active, func(active, _ bool) {
+		if active {
+			a.account.Start(c)
+		}
+	})
+
+	start := func(state activityWatchState) {
+		if !state.active || !state.signedIn || state.username == "" {
+			return
+		}
+		if state.tab == 1 {
+			mCom.Start(c, state.username)
+		} else {
+			mSub.Start(c, state.username)
+		}
+	}
+	if state := a.account.state.Peek(); activitySignedIn(state) {
+		start(activityWatchState{
+			active:   true,
+			signedIn: true,
+			username: state.username,
+			tab:      tab.Peek(),
+		})
+	}
+	ui.Watch(func() activityWatchState {
+		state := a.account.state.Get()
+		return activityWatchState{
+			active:   r.Active(),
+			signedIn: activitySignedIn(state),
+			username: state.username,
+			tab:      tab.Get(),
+		}
+	}, func(cur, _ activityWatchState) {
+		start(cur)
+	})
+
+	ui.Dynamic(func() {
+		state := a.account.state.Get()
+		switch state.kind {
+		case accountChecking:
+			accountCheckingView()
+		case accountSignedOut:
+			a.accountSignedOutView()
+		case accountCheckFailed:
+			a.accountCheckFailedView()
+		case accountSignedIn, accountSignOutFailed:
+			a.accountActivityBody(kind, tabs, tab, mSub, mCom)
+		}
+	})
+}
+
+func (a *App) accountActivityBody(kind hnweb.ActivityKind, tabs bool, tab *ui.Signal[int], mSub, mCom *activityModel) {
+	ui.Column().Style(pageStyle).Children(func() {
+		if tabs {
+			ui.Column().
+				Style(
+					s.Width(s.Fill),
+					s.Gap(8),
+					s.Padding(12, 16, 10, 16),
+				).
+				Children(func() {
+					options := []struct {
+						index int
+						label string
+					}{
+						{0, locales.AccountSubmissions()},
+						{1, locales.AccountComments()},
+					}
+					choice := ui.SegmentedBase(tab)
+					choice.Group.Label(locales.ActivityListGroup()).Style(settingsTrackStyle).Children(func() {
+						for _, option := range options {
+							option := option
+							choice.Segment().Label(option.label).Style(settingsOptionStyle).Children(func() {
+								ui.Show(func() bool { return tab.Get() == option.index }, func() {
+									ui.Icon(iconCheck).Style(s.Width(16), s.Height(16), s.TextColor(brand), s.NoShrink(true))
+								})
+								ui.Text(option.label).Style(
+									s.FontSize(14),
+									s.NoWrap(true),
+									s.Dynamic(func() s.Attr {
+										if tab.Get() == option.index {
+											return s.FontWeight(s.Semibold)
+										}
+										return s.FontWeight(s.Medium)
+									}),
+								)
+							})
+						}
+					})
+					if kind == hnweb.ActivityFavorites {
+						ui.Text(locales.ActivityFavoritesHint()).Style(
+							metaText,
+							s.LineHeight(1.35),
+						)
+					}
+				})
+		}
+		ui.Dynamic(func() {
+			if tab.Get() == 1 {
+				a.activityListView(mCom)
+			} else {
+				a.activityListView(mSub)
+			}
+		})
+	})
+}
+
+type activityListRowKind uint8
+
+const (
+	activityListStory activityListRowKind = iota
+	activityListComment
+	activityListMore
+	activityListEnd
+)
+
+type activityListRow struct {
+	Key  string
+	Kind activityListRowKind
+	Item hnweb.ActivityItem
+	Rank int
+}
+
+func (a *App) activityListView(m *activityModel) {
+	c := ui.Current()
+	now := c.Now()
+	locale := c.Locale()
+	rows := ui.NewMemoFunc(func() []activityListRow {
+		items := m.items.Get()
+		out := make([]activityListRow, 0, len(items)+1)
+		for i, item := range items {
+			kind, prefix := activityListStory, "story:"
+			if item.Comment {
+				kind, prefix = activityListComment, "comment:"
+			}
+			out = append(out, activityListRow{
+				Key:  prefix + strconv.Itoa(item.ID),
+				Kind: kind,
+				Item: item,
+				Rank: i + 1,
+			})
+		}
+		switch {
+		case len(items) == 0:
+		case m.hasMore.Get() || m.loadingMore.Get() || m.loadMoreFailed.Get():
+			out = append(out, activityListRow{Key: "more", Kind: activityListMore})
+		default:
+			out = append(out, activityListRow{Key: "end", Kind: activityListEnd})
+		}
+		return out
+	}, nil)
+
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Show(func() bool { return m.status.Get() == activityLoading }, func() {
+			feedSkeleton()
+		}, func() {
+			ui.Show(func() bool { return m.status.Get() == activityError }, func() {
+				ui.Show(func() bool { return m.signedOut.Get() }, func() {
+					a.activitySignedOutView()
+				}, func() {
+					activityErrorView(m)
+				})
+			}, func() {
+				ui.Show(func() bool { return len(m.items.Get()) == 0 }, func() {
+					activityEmptyView(m)
+				}, func() {
+					list := ui.List(rows, func(r activityListRow) string { return r.Key }, func(r activityListRow, _ ui.ListRow) {
+						switch r.Kind {
+						case activityListStory:
+							story := activityStory(r.Item)
+							a.storyRowButton(story, r.Rank, now, locale, func() { a.openStory(nil, story) })
+						case activityListComment:
+							a.activityCommentRow(r.Item, now, locale)
+						case activityListMore:
+							activityMoreRow(m)
+						case activityListEnd:
+							activityCaughtUpRow()
+						}
+					}).Style(s.Grow(1)).Overscan(3).EstimatedRowHeight(130)
+					list.Scrollbars(false)
+				})
+			})
+		})
+	})
+}
+
+func (a *App) activityCommentRow(item hnweb.ActivityItem, now time.Time, locale string) {
+	c := ui.Current()
+	storyTitle := strings.TrimSpace(item.StoryTitle)
+	if storyTitle == "" {
+		storyTitle = "Hacker News"
+	}
+	age := relativeAge(item.Time, now, locale)
+	ui.Column().Style(activityCommentStyle).Children(func() {
+		btn := ui.ButtonBase().
+			Label(activityCommentLabel(item, storyTitle)).
+			Style(activityCommentHeaderStyle).
+			OnClick(func() { a.openActivityComment(item) })
+		btn.Children(func() {
+			ui.Text(storyTitle).Style(
+				s.FontSize(13),
+				s.FontWeight(s.Semibold),
+				s.TextColor(s.Palette.TextMuted),
+				s.MaxLines(1),
+			)
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Text(item.By).Style(commentAuthorText)
+				if age != "" {
+					ui.Text("·").Style(metaText)
+					ui.Text(age).Style(metaText, s.NoWrap(true))
+				}
+				ui.Box().Style(s.Grow(1))
+				ui.Icon(iconChevronRight).Style(
+					s.Width(16),
+					s.Height(16),
+					s.TextColor(s.Palette.TextMuted),
+					s.NoShrink(true),
+				)
+			})
+		})
+		body := ui.Column().Style(
+			s.Width(s.Fill),
+			s.Gap(8),
+			s.Padding(0, 16, 14, 16),
+			bodyText,
+		)
+		body.Children(func() {
+			renderBlocks(hnhtml.Parse(item.Text), func(raw string) {
+				a.openExternal(c, raw, activityCommentSource(item))
+			})
+		})
+		body.Selectable()
+	})
+}
+
+func activityCommentLabel(item hnweb.ActivityItem, storyTitle string) string {
+	text := strings.TrimSpace(hnhtml.Text(item.Text))
+	return locales.ActivityCommentLabel(item.By, storyTitle, text)
+}
+
+func activityCommentSource(item hnweb.ActivityItem) linkSource {
+	body := clipLinkSourceText(strings.TrimSpace(hnhtml.Text(item.Text)))
+	title := strings.TrimSpace(item.StoryTitle)
+	return linkSource{
+		kind:       linkSourceComment,
+		author:     item.By,
+		title:      title,
+		body:       body,
+		shareURL:   "https://news.ycombinator.com/item?id=" + strconv.Itoa(item.ID),
+		shareTitle: title,
+	}
+}
+
+func activityMoreRow(m *activityModel) {
+	ui.Column().Style(
+		s.Width(s.Fill),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(8),
+		s.Padding(14, 16),
+	).Children(func() {
+		ui.Show(func() bool { return m.loadingMore.Get() }, func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Spinner().Style(s.Width(16), s.Height(16))
+				ui.Text(locales.ActivityLoadingMore()).Style(metaText)
+			})
+		}, func() {
+			ui.Show(func() bool { return m.loadMoreFailed.Get() }, func() {
+				ui.Text(locales.ActivityLoadMoreFailed()).Style(metaText, s.TextAlign(s.Center))
+				softAction(locales.ActionTryAgain(), iconRefresh, m.LoadMore).
+					Style(s.AlignSelf(s.Center))
+			}, func() {
+				btn := ui.ButtonBase().
+					Label(locales.ActivityLoadMore()).
+					Style(feedMoreButtonStyle).
+					OnClick(m.LoadMore)
+				btn.Children(func() {
+					ui.Icon(iconChevronDown).Style(s.Width(18), s.Height(18), s.TextColor(brand))
+					ui.Text(locales.ActivityLoadMore()).Style(
+						s.FontSize(13.5),
+						s.FontWeight(s.Semibold),
+						s.TextColor(brand),
+					)
+				})
+			})
+		})
+	})
+}
+
+func activityCaughtUpRow() {
+	ui.Row().Style(
+		s.Width(s.Fill),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(7),
+		s.Padding(22, 16, 28, 16),
+	).Children(func() {
+		ui.Icon(iconCheck).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.Success))
+		ui.Text(locales.FeedCaughtUp()).Style(metaText)
+	})
+}
+
+func activityEmptyView(m *activityModel) {
+	ui.Column().Style(
+		s.Grow(1),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(12),
+		s.Padding(32, 32),
+	).Children(func() {
+		ui.Icon(activityListIcon(m.req)).Style(s.Width(44), s.Height(44), s.TextColor(s.Palette.TextMuted))
+		ui.Text(locales.FeedEmptyTitle()).Style(s.FontSize(19), s.FontWeight(s.Semibold))
+		ui.Text(activityEmptyBody(m.req)).Style(
+			s.FontSize(14),
+			s.TextColor(s.Palette.TextMuted),
+			s.TextAlign(s.Center),
+			s.LineHeight(1.4),
+			s.MaxWidth(300),
+		)
+	})
+}
+
+func activityListIcon(req hnweb.ActivityRequest) *ui.SVG {
+	if req.Kind == hnweb.ActivityThreads || req.Comments {
+		return iconChat
+	}
+	switch req.Kind {
+	case hnweb.ActivityUpvoted:
+		return iconArrowUp
+	case hnweb.ActivityFavorites:
+		return iconStar
+	default:
+		return iconText
+	}
+}
+
+func activityEmptyBody(req hnweb.ActivityRequest) string {
+	switch req.Kind {
+	case hnweb.ActivitySubmitted:
+		return locales.ActivityEmptySubmissions()
+	case hnweb.ActivityThreads:
+		return locales.ActivityEmptyComments()
+	case hnweb.ActivityUpvoted:
+		return locales.ActivityEmptyUpvoted()
+	default:
+		return locales.ActivityEmptyFavorites()
+	}
+}
+
+func (a *App) activitySignedOutView() {
+	ui.Column().Style(
+		s.Grow(1),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(12),
+		s.Padding(32, 32),
+	).Children(func() {
+		ui.Icon(iconCloudOff).Style(s.Width(44), s.Height(44), s.TextColor(s.Palette.TextMuted))
+		ui.Text(locales.AccountSignInLead()).Style(
+			s.FontSize(19),
+			s.FontWeight(s.Semibold),
+			s.TextAlign(s.Center),
+		)
+		ui.Text(locales.ActivitySignedInBody()).Style(
+			s.FontSize(14),
+			s.TextColor(s.Palette.TextMuted),
+			s.TextAlign(s.Center),
+			s.LineHeight(1.4),
+			s.MaxWidth(300),
+		)
+		ui.Box().Style(s.Height(4))
+		primaryAction(locales.AccountSignInTitle(), nil, func() {
+			a.router.Push("/account/login")
+		})
+	})
+}
+
+func activityErrorView(m *activityModel) {
+	ui.Column().Style(
+		s.Grow(1),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(12),
+		s.Padding(32, 32),
+	).Children(func() {
+		ui.Icon(iconCloudOff).Style(s.Width(44), s.Height(44), s.TextColor(s.Palette.TextMuted))
+		ui.Text(locales.ActivityLoadErrorTitle()).Style(s.FontSize(19), s.FontWeight(s.Semibold))
+		ui.Text(describeActivityError(m.err)).Style(
+			s.FontSize(14),
+			s.TextColor(s.Palette.TextMuted),
+			s.TextAlign(s.Center),
+			s.LineHeight(1.4),
+			s.MaxWidth(300),
+		)
+		ui.Box().Style(s.Height(4))
+		primaryAction(locales.ActionTryAgain(), nil, m.Retry)
+	})
+}
