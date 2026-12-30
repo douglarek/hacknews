@@ -8,20 +8,6 @@ import (
 )
 
 var (
-	storyVoteButtonStyle = s.Of(
-		s.Direction(s.Horizontal),
-		s.Width(36),
-		s.Height(36),
-		s.Padding(0),
-		s.Align(s.Center),
-		s.Justify(s.Center),
-		s.Radius(18),
-		s.Background(s.Transparent),
-		s.Hover(s.Background(s.Palette.SurfaceHover)),
-		s.Pressed(s.Background(s.Palette.SurfacePressed)),
-		s.Cursor(s.CursorPointer),
-		s.NoShrink(true),
-	)
 	commentActionRowStyle = s.Of(
 		s.Width(s.Fill),
 		s.Align(s.Center),
@@ -95,7 +81,7 @@ func (d *storyDetail) storyVoteButton(story hn.Item, c *ui.Context) ui.Element {
 	btn := ui.ButtonBase().
 		Label(label).
 		Tooltip(label).
-		Style(storyVoteButtonStyle).
+		Style(storyActionButtonStyle).
 		Disabled(pending).
 		OnClick(func() { d.actions.ToggleVote(c, story.ID) })
 	btn.Children(func() {
@@ -129,7 +115,7 @@ func (d *storyDetail) storyFavoriteButton(story hn.Item, c *ui.Context) ui.Eleme
 	btn := ui.ButtonBase().
 		Label(label).
 		Tooltip(label).
-		Style(storyIconButtonStyle).
+		Style(storyActionButtonStyle).
 		Disabled(pending).
 		OnClick(func() { d.actions.ToggleFavorite(c, story.ID) })
 	btn.Children(func() {
