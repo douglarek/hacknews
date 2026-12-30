@@ -266,7 +266,7 @@ func TestOutsideLinkOpensInAppBrowserByDefault(t *testing.T) {
 			t.Errorf("browser source card is missing %q: %v", want, tt.Texts())
 		}
 	}
-	if source, ok := a.browserSources[a.browserVisit]; !ok ||
+	if source, ok := browserSource(a); !ok ||
 		source.kind != linkSourceComment || source.author != "alice" || source.body == "" {
 		t.Errorf("comment link source = %+v, found %v", source, ok)
 	}
@@ -323,7 +323,7 @@ func TestStoryReadArticleOpensInAppBrowserByDefault(t *testing.T) {
 			t.Errorf("browser source card is missing %q: %v", want, tt.Texts())
 		}
 	}
-	if source, ok := a.browserSources[a.browserVisit]; !ok ||
+	if source, ok := browserSource(a); !ok ||
 		source.kind != linkSourceStory || source.title != "Feed story about links" {
 		t.Errorf("story link source = %+v, found %v", source, ok)
 	}
@@ -349,6 +349,52 @@ func openBrowserWithSource(t *testing.T) *ui.Tester {
 	})
 	settleRoute(tt)
 	return tt
+}
+
+func browserSource(a *App) (linkSource, bool) {
+	session := a.browser.Get()
+	if session == nil || session.source == nil {
+		return linkSource{}, false
+	}
+	return *session.source, true
+}
+
+func TestBrowserControlsClearBottomInset(t *testing.T) {
+	a, _, story := linkedFixture(t, "https://example.com/feed-story")
+	tt := newShellTester(t, a, 900)
+	// A phone's status bar and gesture bar insets; the browser must stay
+	// inside the content area they leave.
+	tt.SetInsets(48, 0, 34, 0)
+	tt.Frame()
+	openLinkedFixture(t, a, tt, story, "the outside link")
+	if err := tt.Click(locales.StoryReadArticle()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	if err := tt.Click(locales.BrowserSourceCard()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	safeBottom := float32(900 - 34)
+	closeButton, ok := tt.Find(locales.ActionClose())
+	if !ok {
+		t.Fatal("the browser close button is not findable")
+	}
+	if closeButton.Y+closeButton.H > safeBottom+0.5 {
+		t.Errorf("the close button sinks into the bottom inset: %v, safe edge at %v", closeButton, safeBottom)
+	}
+	handle, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the collapsed source handle is not findable")
+	}
+	// The sheet's 1 DIP top border sits at its outer edge, so the handle
+	// may extend one DIP past it.
+	if handle.Y+handle.H > safeBottom+1 {
+		t.Errorf("the collapsed source handle sinks into the bottom inset: %v, safe edge at %v", handle, safeBottom)
+	}
+	if handle.Y+handle.H < safeBottom-1 {
+		t.Errorf("the collapsed source handle floats above the bottom inset: %v, safe edge at %v", handle, safeBottom)
+	}
 }
 
 func TestBrowserSourceHandleCollapses(t *testing.T) {
@@ -442,18 +488,6 @@ func TestBrowserSourceHandleDrag(t *testing.T) {
 	if after.Y <= before.Y {
 		t.Errorf("the source handle did not move down with the drag: %v -> %v", before, after)
 	}
-
-	from = after.Center()
-	tt.FingerDown(from)
-	tt.FingerMove(ui.Point{X: from.X, Y: from.Y - 20})
-	tt.Frame()
-	tt.FingerMove(ui.Point{X: from.X, Y: 80})
-	tt.Frame()
-	tt.FingerUp(ui.Point{X: from.X, Y: 80})
-	settleRoute(tt)
-	if !tt.HasText(locales.BrowserBackToDiscussion()) || !tt.HasText("Feed story about links") {
-		t.Errorf("dragging the source handle up did not restore the source: %v", tt.Texts())
-	}
 }
 
 func TestBrowserSourceHandleAnimates(t *testing.T) {
@@ -522,6 +556,31 @@ func TestBrowserSourceHandleSwipesUpToExit(t *testing.T) {
 	}
 	if got := tt.OpenedURLs(); len(got) != 0 {
 		t.Errorf("leaving the browser by its handle opened the system browser: %v", got)
+	}
+}
+
+func TestBrowserSourceHandleSwipesUpWhenCollapsed(t *testing.T) {
+	tt := openBrowserWithSource(t)
+	if err := tt.Click(locales.BrowserSourceCard()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	handle, ok := tt.Find(locales.BrowserSourceCard())
+	if !ok {
+		t.Fatal("the collapsed source handle is not findable")
+	}
+	from := handle.Center()
+	up := ui.Point{X: from.X, Y: from.Y - 80}
+	tt.FingerDown(from)
+	tt.FingerMove(up)
+	tt.Frame()
+	tt.FingerUp(up)
+	settleRoute(tt)
+	if tt.HasText(locales.BrowserUnavailableTitle()) || tt.HasText(locales.BrowserSourceCard()) {
+		t.Errorf("swiping the collapsed handle up did not leave the browser: %v", tt.Texts())
+	}
+	if !tt.HasText("Feed story about links") || !tt.HasText(locales.StoryReadArticle()) {
+		t.Errorf("leaving the browser from its collapsed handle did not return to the story: %v", tt.Texts())
 	}
 }
 
