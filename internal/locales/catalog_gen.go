@@ -1430,6 +1430,18 @@ func (msgs Messages) ActionReload() string {
 	return Catalog.Format(msgs.locale, "actionReload", nil)
 }
 
+// ActionViewFullDiscussion says "View full discussion"
+// in the language the app shows.
+func ActionViewFullDiscussion() string {
+	return Catalog.Say("actionViewFullDiscussion", nil)
+}
+
+// ActionViewFullDiscussion says "View full discussion"
+// in the language of msgs.
+func (msgs Messages) ActionViewFullDiscussion() string {
+	return Catalog.Format(msgs.locale, "actionViewFullDiscussion", nil)
+}
+
 // ActionRetry says "Retry"
 // in the language the app shows.
 func ActionRetry() string {

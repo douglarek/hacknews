@@ -110,6 +110,29 @@ func TestAccountActivityCommentsOpenThread(t *testing.T) {
 	waitFor(t, tt, "comment thread", func() bool {
 		return tt.HasText(locales.StoryWindowThread()) && tt.HasText("Root two text.")
 	})
+	if err := tt.Click(locales.ActionViewFullDiscussion()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "full story from focus", func() bool {
+		return tt.HasText(locales.StoryWindowDiscussion()) &&
+			tt.HasText(story.Title) &&
+			tt.HasText("Root one with")
+	})
+	if err := tt.Click(locales.ActionBack()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "focus after leaving full story", func() bool {
+		return tt.HasText(locales.StoryWindowThread()) && tt.HasText("Root two text.")
+	})
+	if err := tt.Click(locales.ActionBack()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "comments list after leaving focus", func() bool {
+		return tt.HasText(locales.AccountComments()) && tt.HasText("Root two text.")
+	})
 }
 
 func TestAccountUpvotedSwitchesTabsAndLoadsMore(t *testing.T) {

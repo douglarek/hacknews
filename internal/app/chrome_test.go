@@ -194,6 +194,37 @@ func TestShellFocusRouteAndBackStack(t *testing.T) {
 	}
 }
 
+func TestFocusFullDiscussionReusesStoryPage(t *testing.T) {
+	a, _, story, _ := shellFixture(t)
+	tt := newShellTester(t, a, 900)
+	waitFor(t, tt, "top feed", func() bool { return a.feeds[0].model.status.Peek() == feedReady })
+	tt.Frame()
+	if err := tt.Click(feedStoryLabel(story)); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "focus control", func() bool { return tt.HasText("Focus thread by pg") })
+	if err := tt.Click("Focus thread by pg"); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "focus page", func() bool { return tt.HasText(locales.StoryWindowThread()) })
+	if err := tt.Click(locales.ActionViewFullDiscussion()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "full story", func() bool {
+		return tt.HasText(locales.StoryWindowDiscussion()) && tt.HasText(story.Title) && tt.HasText("Root one with")
+	})
+	if err := tt.Click(locales.ActionBack()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "feed after leaving the reused story page", func() bool {
+		return tt.HasText(story.Title) && tt.Checked("Top")
+	})
+}
+
 func TestShellRetapSelectedTabGlidesToTop(t *testing.T) {
 	ids, items := feedFixture()
 	api := newFakeAPI()

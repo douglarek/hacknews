@@ -14,6 +14,22 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+var focusStoryLinkStyle = s.Of(
+	s.Direction(s.Horizontal),
+	s.Align(s.Center),
+	s.Justify(s.Center),
+	s.Gap(2),
+	s.Padding(0, 4),
+	s.MinHeight(28),
+	s.Radius(8),
+	s.Background(s.Transparent),
+	s.TextColor(brand),
+	s.Hover(s.Background(s.Palette.SurfaceHover)),
+	s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	s.Cursor(s.CursorPointer),
+	s.NoShrink(true),
+)
+
 // storyDetail is one discussion screen. A focus screen is the same type
 // with focused set and its thread rooted at a single comment.
 type storyDetail struct {
@@ -438,7 +454,24 @@ func focusContextBody(d *storyDetail) {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Text(locales.StoryFocusKicker()).Style(kickerText)
 			ui.Box().Style(s.Grow(1))
-			ui.Text("Hacker News").Style(metaText)
+			btn := ui.ButtonBase().
+				Label(locales.ActionViewFullDiscussion()).
+				Style(focusStoryLinkStyle).
+				OnClick(func() { d.app.openFullStory(d) })
+			btn.Children(func() {
+				ui.Text(locales.ActionViewFullDiscussion()).Style(
+					s.FontSize(12.5),
+					s.FontWeight(s.Semibold),
+					s.TextColor(brand),
+					s.NoWrap(true),
+				)
+				ui.Icon(iconChevronRight).Style(
+					s.Width(15),
+					s.Height(15),
+					s.TextColor(brand),
+					s.NoShrink(true),
+				)
+			})
 		})
 		if story.Title != "" {
 			ui.Text(story.Title).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.MaxLines(2), s.LineHeight(1.32))
