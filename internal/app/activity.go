@@ -200,10 +200,21 @@ func (m *activityModel) Remove(c *ui.Context, itemID int) {
 			}
 		}
 		if link == "" {
-			// The list was stale; the item is no longer voted/favorited.
 			c.Post(func() {
 				m.setRemoving(itemID, false)
-				m.removeItem(itemID)
+				if m.req.Kind == hnweb.ActivityUpvoted {
+					// Hacker News only offers an unvote link for an hour
+					// after the vote. Older upvotes still appear in the
+					// list but cannot be undone from the item page.
+					c.Toast(locales.ActionUnvoteTooOld())
+					return
+				}
+				if state.FavoriteKnown && !state.Favorited() {
+					// The list was stale; the item is no longer favorited.
+					m.removeItem(itemID)
+					return
+				}
+				m.toastRemoveError(c, errors.New("action unavailable"))
 			})
 			return
 		}

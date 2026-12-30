@@ -349,6 +349,50 @@ func TestAccountUpvotedListRemovesVote(t *testing.T) {
 	}
 }
 
+func TestAccountUpvotedOldVoteCannotBeRemoved(t *testing.T) {
+	a, _, story, _ := shellFixture(t)
+	session := accountSessionOf(t, a)
+	session.signIn("alice")
+	session.serveActivity(func(_ context.Context, _ []*http.Cookie, _ string, _ hnweb.ActivityRequest) (hnweb.ActivityPage, error) {
+		return hnweb.ActivityPage{Items: []hnweb.ActivityItem{activityItemOfStory(story)}}, nil
+	})
+	session.serveActions(
+		func(_ context.Context, _ []*http.Cookie, itemID int) (map[int]hnweb.ItemActions, error) {
+			if itemID != story.ID {
+				t.Errorf("action state asked for item %d, want %d", itemID, story.ID)
+			}
+			// The list still has the item, but the item page no longer
+			// offers an unvote link because the vote is older than an hour.
+			return map[int]hnweb.ItemActions{
+				story.ID: {VoteUp: storyVoteUpLink},
+			}, nil
+		},
+		func(_ context.Context, _ []*http.Cookie, link, _ string) (map[int]hnweb.ItemActions, error) {
+			t.Errorf("PerformAction called with %q, want no action for an old vote", link)
+			return nil, nil
+		},
+	)
+	tt := newShellTester(t, a, 900)
+	openAccountPage(t, tt)
+	waitFor(t, tt, "signed-in account", func() bool { return tt.HasText(locales.AccountActivityTitle()) })
+	if err := tt.Click(locales.AccountUpvoted()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "upvoted story", func() bool { return tt.HasText(story.Title) })
+	waitAccessNamed(t, tt, locales.ActionUnvoteStory())
+	if err := tt.Click(locales.ActionUnvoteStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "old-vote message", func() bool { return tt.HasText(locales.ActionUnvoteTooOld()) })
+	if !tt.HasText(story.Title) {
+		t.Errorf("the old vote's row disappeared instead of staying with a message: %v", tt.Texts())
+	}
+	if _, performCalls := session.actionStateCallsSnapshot(); len(performCalls) != 0 {
+		t.Errorf("perform calls = %+v, want none", performCalls)
+	}
+}
+
 func TestAccountFavoritesCommentRemovesFavorite(t *testing.T) {
 	a, _, story, _ := shellFixture(t)
 	session := accountSessionOf(t, a)
@@ -407,4 +451,32 @@ func TestAccountFavoritesCommentRemovesFavorite(t *testing.T) {
 	waitFor(t, tt, "empty favorite comments", func() bool {
 		return tt.HasText(locales.ActivityEmptyFavorites())
 	})
+}
+
+func TestStoryVoteNotAppliedShowsSpecificToast(t *testing.T) {
+	a, session, story, _ := actionsFixture(t)
+	session.signIn("alice")
+	session.serveActions(
+		func(_ context.Context, _ []*http.Cookie, _ int) (map[int]hnweb.ItemActions, error) {
+			return map[int]hnweb.ItemActions{
+				500: {VoteUp: storyVoteUpLink},
+			}, nil
+		},
+		func(_ context.Context, _ []*http.Cookie, _, _ string) (map[int]hnweb.ItemActions, error) {
+			// HN accepted the request (/ok) but the item page kept the
+			// previous vote state.
+			return nil, nil
+		},
+	)
+	tt := openActionsStory(t, a, story)
+	waitAccessNamed(t, tt, locales.ActionUpvoteStory())
+	if err := tt.Click(locales.ActionUpvoteStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "vote not applied toast", func() bool {
+		return tt.HasText(locales.ActionVoteNotApplied())
+	})
+	if _, ok := tt.AccessNamed(locales.ActionUpvoteStory()); !ok {
+		t.Errorf("the vote control changed after an unapplied vote: %v", tt.AccessAll())
+	}
 }

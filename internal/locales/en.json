@@ -141,6 +141,8 @@
   "actionFavoriteFailed": "Couldn't update your favorite. Check your connection and try again.",
   "actionSignInRequired": "Sign in to Hacker News to do that.",
   "actionRateLimited": "Hacker News is asking you to slow down. Try again in a moment.",
+  "actionVoteNotApplied": "Hacker News didn't change this vote. You may have already voted on this item, or the vote was filtered; try again later.",
+  "actionUnvoteTooOld": "Hacker News only allows undoing a vote for one hour after it is cast, so this upvote can't be removed.",
   "actionViewFullDiscussion": "View full discussion",
   "actionRetry": "Retry",
   "actionShareStory": "Share story",

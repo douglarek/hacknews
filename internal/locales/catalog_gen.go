@@ -1622,6 +1622,30 @@ func (msgs Messages) ActionRateLimited() string {
 	return Catalog.Format(msgs.locale, "actionRateLimited", nil)
 }
 
+// ActionVoteNotApplied says "Hacker News didn't change this vote. You may have already voted on this item, or the vote was filtered; try again later."
+// in the language the app shows.
+func ActionVoteNotApplied() string {
+	return Catalog.Say("actionVoteNotApplied", nil)
+}
+
+// ActionVoteNotApplied says "Hacker News didn't change this vote. You may have already voted on this item, or the vote was filtered; try again later."
+// in the language of msgs.
+func (msgs Messages) ActionVoteNotApplied() string {
+	return Catalog.Format(msgs.locale, "actionVoteNotApplied", nil)
+}
+
+// ActionUnvoteTooOld says "Hacker News only allows undoing a vote for one hour after it is cast, so this upvote can't be removed."
+// in the language the app shows.
+func ActionUnvoteTooOld() string {
+	return Catalog.Say("actionUnvoteTooOld", nil)
+}
+
+// ActionUnvoteTooOld says "Hacker News only allows undoing a vote for one hour after it is cast, so this upvote can't be removed."
+// in the language of msgs.
+func (msgs Messages) ActionUnvoteTooOld() string {
+	return Catalog.Format(msgs.locale, "actionUnvoteTooOld", nil)
+}
+
 // ActionViewFullDiscussion says "View full discussion"
 // in the language the app shows.
 func ActionViewFullDiscussion() string {
