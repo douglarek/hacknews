@@ -604,14 +604,14 @@ func (a *App) browserSourceDetails(source *linkSource, onClose func()) {
 					browserSourceAction(iconChat, locales.BrowserBackToDiscussion(), onClose)
 					browserSourceAction(iconShare, locales.BrowserShareSource(), func() {
 						if a.share == nil {
-							c.Toast(locales.StoryShareUnavailable())
+							appToast(c, toastKindError, locales.StoryShareUnavailable())
 							return
 						}
 						if err := a.share(a.win, mygo.ShareOptions{
 							URL:   source.shareURL,
 							Title: source.shareTitle,
 						}); err != nil {
-							c.Toast(locales.StoryShareUnavailable())
+							appToast(c, toastKindError, locales.StoryShareUnavailable())
 						}
 					})
 				})

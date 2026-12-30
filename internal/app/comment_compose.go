@@ -101,7 +101,7 @@ func (m *commentComposer) OpenEdit(c *ui.Context, commentID int) {
 	}
 	cookies, err := m.app.account.session.Cookies()
 	if err != nil || len(cookies) == 0 {
-		c.Toast(locales.ActionSignInRequired())
+		appToast(c, toastKindWarning, locales.ActionSignInRequired())
 		return
 	}
 	m.target.Set(target)
@@ -120,7 +120,7 @@ func (m *commentComposer) OpenEdit(c *ui.Context, commentID int) {
 			if err != nil {
 				if m.open.Peek() {
 					m.open.Set(false)
-					c.Toast(describeCommentEditError(err))
+					appToast(c, writeErrorToastKind(err), describeCommentEditError(err))
 				}
 				return
 			}
@@ -207,7 +207,7 @@ func (m *commentComposer) Submit(c *ui.Context) {
 				if sameTarget && m.open.Peek() {
 					m.errMsg.Set(message)
 				} else {
-					c.Toast(message)
+					appToast(c, writeErrorToastKind(err), message)
 				}
 				return
 			}

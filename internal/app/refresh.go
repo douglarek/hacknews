@@ -131,7 +131,7 @@ func (d *storyDetail) applyRefresh(fresh hn.Item, storyErr error, comments []ref
 	}
 	if storyErr != nil {
 		if !quiet {
-			s.c.Toast(locales.StoryRefreshFailed())
+			appToast(s.c, toastKindError, locales.StoryRefreshFailed())
 		}
 		return
 	}
@@ -242,11 +242,11 @@ func (d *storyDetail) applyRefresh(fresh hn.Item, storyErr error, comments []ref
 	if !quiet {
 		switch {
 		case failed > 0:
-			s.c.Toast(locales.StoryRefreshPartial())
+			appToast(s.c, toastKindWarning, locales.StoryRefreshPartial())
 		case count > 0 && anchor != 0:
-			s.c.Toast(locales.StoryRefreshedNew(count))
+			appToast(s.c, toastKindSuccess, locales.StoryRefreshedNew(count))
 		default:
-			s.c.Toast(locales.StoryRefreshed())
+			appToast(s.c, toastKindSuccess, locales.StoryRefreshed())
 		}
 	}
 }

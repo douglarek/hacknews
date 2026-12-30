@@ -246,7 +246,7 @@ func (s *browserSession) view() {
 	copyLink := func() {
 		if u := currentURL.Peek(); u != "" {
 			c.WriteClipboard(u)
-			c.Toast(locales.ActionLinkCopied())
+			appToast(c, toastKindSuccess, locales.ActionLinkCopied())
 		}
 	}
 
@@ -440,7 +440,7 @@ func (s *browserSession) fallback(c *ui.Context) {
 			c.OpenURL(target.URL)
 		}, nil, func() {
 			c.WriteClipboard(target.URL)
-			c.Toast(locales.ActionLinkCopied())
+			appToast(c, toastKindSuccess, locales.ActionLinkCopied())
 		}, nil, func() {
 			statusMessage(
 				iconCloudOff,

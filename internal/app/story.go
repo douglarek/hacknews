@@ -403,7 +403,7 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 
 			share := iconAction(iconShare, locales.ActionShareStory(), func() {
 				if err := d.app.share(d.app.win, mygo.ShareOptions{URL: target, Title: story.Title}); err != nil {
-					c.Toast(locales.StoryShareUnavailable())
+					appToast(c, toastKindError, locales.StoryShareUnavailable())
 				}
 			})
 			share.Style(iconStyle)
@@ -416,11 +416,11 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 				})
 				m.Item(locales.ActionCopyLink()).OnClick(func() {
 					c.WriteClipboard(target)
-					c.Toast(locales.ActionLinkCopied())
+					appToast(c, toastKindSuccess, locales.ActionLinkCopied())
 				})
 				m.Item(locales.ActionCopyHNLink()).OnClick(func() {
 					c.WriteClipboard(story.HackerNewsURL())
-					c.Toast(locales.ActionLinkCopied())
+					appToast(c, toastKindSuccess, locales.ActionLinkCopied())
 				})
 			})
 		})

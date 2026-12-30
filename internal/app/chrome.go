@@ -17,6 +17,7 @@ import (
 func (a *App) shellView() {
 	a.browserSplit = ui.NewAnimated(0, browserSplitAnimation)
 	a.browserDismiss = ui.NewAnimated(0, browserSplitAnimation)
+	toastViewport()
 	ui.Column().Style(pageStyle).Children(func() {
 		a.router.View(func(r *ui.Route) {
 			switch {

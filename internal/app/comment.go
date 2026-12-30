@@ -206,12 +206,12 @@ func (d *storyDetail) commentHeader(n *commentNode) {
 		})
 		m.Item(locales.ActionCopyCommentLink()).OnClick(func() {
 			c.WriteClipboard(n.item.HackerNewsURL())
-			c.Toast(locales.ActionLinkCopied())
+			appToast(c, toastKindSuccess, locales.ActionLinkCopied())
 		})
 		if n.item.HasText() && !n.item.Deleted && !n.item.Dead {
 			m.Item(locales.ActionCopyText()).OnClick(func() {
 				c.WriteClipboard(hnhtml.Text(n.item.Text))
-				c.Toast(locales.ActionCommentCopied())
+				appToast(c, toastKindSuccess, locales.ActionCommentCopied())
 			})
 		}
 	})

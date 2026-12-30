@@ -53,7 +53,7 @@ func (m *commentDeleter) Confirm(c *ui.Context) {
 	}
 	cookies, err := m.app.account.session.Cookies()
 	if err != nil || len(cookies) == 0 {
-		c.Toast(locales.ActionSignInRequired())
+		appToast(c, toastKindWarning, locales.ActionSignInRequired())
 		return
 	}
 	m.busy.Set(true)
@@ -64,10 +64,10 @@ func (m *commentDeleter) Confirm(c *ui.Context) {
 		c.Post(func() {
 			m.busy.Set(false)
 			if err != nil {
-				c.Toast(describeCommentDeleteError(err))
+				appToast(c, writeErrorToastKind(err), describeCommentDeleteError(err))
 				return
 			}
-			c.Toast(locales.CommentDeletedNotice())
+			appToast(c, toastKindInfo, locales.CommentDeletedNotice())
 			m.detail.compensateDeletedComment(c, target.id)
 		})
 	}()

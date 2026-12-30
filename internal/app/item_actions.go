@@ -330,5 +330,5 @@ func (m *itemActionsModel) toastError(c *ui.Context, kind itemActionKind, err er
 	default:
 		message = locales.ActionFavoriteFailed()
 	}
-	c.Toast(message)
+	appToast(c, writeErrorToastKind(err), message)
 }

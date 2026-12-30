@@ -229,7 +229,7 @@ func (m *activityModel) Remove(c *ui.Context, itemID int) {
 					// Hacker News only offers an unvote link for an hour
 					// after the vote. Older upvotes still appear in the
 					// list but cannot be undone from the item page.
-					c.Toast(locales.ActionUnvoteTooOld())
+					appToast(c, toastKindWarning, locales.ActionUnvoteTooOld())
 					return
 				}
 				if state.FavoriteKnown && !state.Favorited() {
@@ -294,7 +294,7 @@ func (m *activityModel) toastRemoveError(c *ui.Context, err error) {
 	default:
 		message = locales.ActionFavoriteFailed()
 	}
-	c.Toast(message)
+	appToast(c, writeErrorToastKind(err), message)
 }
 
 func (m *activityModel) launch(more string, appendRows bool) {
@@ -376,7 +376,7 @@ func (m *activityModel) apply(gen int, appendRows bool, page hnweb.ActivityPage,
 			// Keep the rows already shown; only report that the refresh
 			// did not work.
 			if m.c != nil {
-				m.c.Toast(locales.FeedRefreshFailed())
+				appToast(m.c, toastKindError, locales.FeedRefreshFailed())
 			}
 			return
 		}
