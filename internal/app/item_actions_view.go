@@ -153,6 +153,7 @@ func (d *storyDetail) commentActionRow(n *commentNode) {
 			ui.Show(d.favoriteShown(n.id), func() {
 				d.commentFavoriteButton(n, c)
 			})
+			d.commentReplyButton(n)
 		})
 	})
 }

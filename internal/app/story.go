@@ -58,8 +58,9 @@ type storyDetail struct {
 	// refreshing drives the top-bar spinner and pull-to-refresh indicator.
 	// fetching guards one refresh at a time; refreshing is the signal so a
 	// pull can set it before asking for the refresh.
-	refreshing *ui.Signal[bool]
-	fetching   bool
+	refreshing    *ui.Signal[bool]
+	fetching      bool
+	refreshQueued bool
 
 	// newComments is how many comments the last successful refresh found
 	// that were not there before, and newAnchor the first of them in
@@ -78,6 +79,9 @@ type storyDetail struct {
 	// website's item page, not from the read-only API.
 	actions *itemActionsModel
 
+	// composer owns this page's comment drafts and submission state.
+	composer *commentComposer
+
 	// ctx is canceled when the page is discarded. Translation requests
 	// derive from it, so a page the reader left stops waiting.
 	ctx    context.Context
@@ -87,7 +91,7 @@ type storyDetail struct {
 // newStoryDetail makes the model of one story or Focus page. The route's
 // story seeds the signal a refresh replaces.
 func newStoryDetail(a *App, tab *feedTab, story hn.Item) *storyDetail {
-	return &storyDetail{
+	d := &storyDetail{
 		app:            a,
 		tab:            tab,
 		story:          ui.NewSignalFunc(story, sameItem),
@@ -97,6 +101,8 @@ func newStoryDetail(a *App, tab *feedTab, story hn.Item) *storyDetail {
 		translationRev: ui.NewSignal(0),
 		actions:        newItemActionsModel(a.account.session, story.ID),
 	}
+	d.composer = newCommentComposer(a, d, story.ID)
+	return d
 }
 
 // sameItem compares two items by their fields, including the kids list,
@@ -254,6 +260,7 @@ func (a *App) storyView(d *storyDetail) {
 				backToTopButton(func() { list.ScrollTo(0, s.Start, ui.Smooth) })
 			})
 		})
+		d.commentComposerSheet(c)
 	})
 }
 

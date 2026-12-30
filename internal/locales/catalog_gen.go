@@ -1358,6 +1358,18 @@ func (msgs Messages) ActionClose() string {
 	return Catalog.Format(msgs.locale, "actionClose", nil)
 }
 
+// ActionCancel says "Cancel"
+// in the language the app shows.
+func ActionCancel() string {
+	return Catalog.Say("actionCancel", nil)
+}
+
+// ActionCancel says "Cancel"
+// in the language of msgs.
+func (msgs Messages) ActionCancel() string {
+	return Catalog.Format(msgs.locale, "actionCancel", nil)
+}
+
 // ActionDismiss says "Dismiss notice"
 // in the language the app shows.
 func ActionDismiss() string {
@@ -1404,6 +1416,54 @@ func ActionRefreshComments() string {
 // in the language of msgs.
 func (msgs Messages) ActionRefreshComments() string {
 	return Catalog.Format(msgs.locale, "actionRefreshComments", nil)
+}
+
+// ActionAddComment says "Add a comment"
+// in the language the app shows.
+func ActionAddComment() string {
+	return Catalog.Say("actionAddComment", nil)
+}
+
+// ActionAddComment says "Add a comment"
+// in the language of msgs.
+func (msgs Messages) ActionAddComment() string {
+	return Catalog.Format(msgs.locale, "actionAddComment", nil)
+}
+
+// ActionReply says "Reply"
+// in the language the app shows.
+func ActionReply() string {
+	return Catalog.Say("actionReply", nil)
+}
+
+// ActionReply says "Reply"
+// in the language of msgs.
+func (msgs Messages) ActionReply() string {
+	return Catalog.Format(msgs.locale, "actionReply", nil)
+}
+
+// ActionReplyTo says "Reply to {author}"
+// in the language the app shows.
+func ActionReplyTo(author string) string {
+	return Catalog.Say("actionReplyTo", map[string]any{"author": author})
+}
+
+// ActionReplyTo says "Reply to {author}"
+// in the language of msgs.
+func (msgs Messages) ActionReplyTo(author string) string {
+	return Catalog.Format(msgs.locale, "actionReplyTo", map[string]any{"author": author})
+}
+
+// ActionPostComment says "Post comment"
+// in the language the app shows.
+func ActionPostComment() string {
+	return Catalog.Say("actionPostComment", nil)
+}
+
+// ActionPostComment says "Post comment"
+// in the language of msgs.
+func (msgs Messages) ActionPostComment() string {
+	return Catalog.Format(msgs.locale, "actionPostComment", nil)
 }
 
 // ActionTryAgain says "Try again"
@@ -2028,6 +2088,78 @@ func StoryNewComments(count int) string {
 // in the language of msgs.
 func (msgs Messages) StoryNewComments(count int) string {
 	return Catalog.Format(msgs.locale, "storyNewComments", map[string]any{"count": count})
+}
+
+// CommentInputLabel says "Comment"
+// in the language the app shows.
+func CommentInputLabel() string {
+	return Catalog.Say("commentInputLabel", nil)
+}
+
+// CommentInputLabel says "Comment"
+// in the language of msgs.
+func (msgs Messages) CommentInputLabel() string {
+	return Catalog.Format(msgs.locale, "commentInputLabel", nil)
+}
+
+// CommentComposePlaceholder says "Write a comment…"
+// in the language the app shows.
+func CommentComposePlaceholder() string {
+	return Catalog.Say("commentComposePlaceholder", nil)
+}
+
+// CommentComposePlaceholder says "Write a comment…"
+// in the language of msgs.
+func (msgs Messages) CommentComposePlaceholder() string {
+	return Catalog.Format(msgs.locale, "commentComposePlaceholder", nil)
+}
+
+// CommentComposerLabel says "Comment editor"
+// in the language the app shows.
+func CommentComposerLabel() string {
+	return Catalog.Say("commentComposerLabel", nil)
+}
+
+// CommentComposerLabel says "Comment editor"
+// in the language of msgs.
+func (msgs Messages) CommentComposerLabel() string {
+	return Catalog.Format(msgs.locale, "commentComposerLabel", nil)
+}
+
+// CommentComposeEmpty says "Write something before posting."
+// in the language the app shows.
+func CommentComposeEmpty() string {
+	return Catalog.Say("commentComposeEmpty", nil)
+}
+
+// CommentComposeEmpty says "Write something before posting."
+// in the language of msgs.
+func (msgs Messages) CommentComposeEmpty() string {
+	return Catalog.Format(msgs.locale, "commentComposeEmpty", nil)
+}
+
+// CommentPostRejected says "Hacker News didn't accept this comment. Check it and try again."
+// in the language the app shows.
+func CommentPostRejected() string {
+	return Catalog.Say("commentPostRejected", nil)
+}
+
+// CommentPostRejected says "Hacker News didn't accept this comment. Check it and try again."
+// in the language of msgs.
+func (msgs Messages) CommentPostRejected() string {
+	return Catalog.Format(msgs.locale, "commentPostRejected", nil)
+}
+
+// CommentPostFailed says "Couldn't post your comment. Your draft is still here; try again."
+// in the language the app shows.
+func CommentPostFailed() string {
+	return Catalog.Say("commentPostFailed", nil)
+}
+
+// CommentPostFailed says "Couldn't post your comment. Your draft is still here; try again."
+// in the language of msgs.
+func (msgs Messages) CommentPostFailed() string {
+	return Catalog.Format(msgs.locale, "commentPostFailed", nil)
 }
 
 // CommentOp says "OP"

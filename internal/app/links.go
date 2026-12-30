@@ -222,7 +222,7 @@ func (a *App) linkedStoryPage(r *ui.Route, itemID, commentID int) {
 	r.Title(a.titleWithBrowser(l.title))
 	a.storyPageWithTopBar(l.title, func() {
 		ui.Show(func() bool { return l.status.Get() == linkedReady && l.detail != nil }, func() {
-			refreshCommentsButton(l.detail)
+			storyTopBarActions(l.detail)
 		})
 	}, func() {
 		ui.Show(func() bool { return l.status.Get() == linkedLoading }, func() {

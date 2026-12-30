@@ -332,5 +332,7 @@ func rateLimitedBody(body []byte) bool {
 	s := strings.ToLower(string(body))
 	return strings.Contains(s, "not able to serve your requests this quickly") ||
 		strings.Contains(s, "you are posting too fast") ||
-		strings.Contains(s, "you're posting too fast")
+		strings.Contains(s, "you're posting too fast") ||
+		strings.Contains(s, "you are submitting too fast") ||
+		strings.Contains(s, "you're submitting too fast")
 }

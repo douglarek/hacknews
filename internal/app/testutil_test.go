@@ -156,12 +156,22 @@ type fakeAccountSession struct {
 	performFunc      func(ctx context.Context, cookies []*http.Cookie, link, referer string) (map[int]hnweb.ItemActions, error)
 	actionStateCalls []int
 	performCalls     []fakeActionCall
+
+	postCommentFunc  func(ctx context.Context, cookies []*http.Cookie, parentID, storyID int, text string) error
+	postCommentCalls []fakeCommentCall
 }
 
 type fakeActionCall struct {
 	Link    string
 	Referer string
 	Cookies int
+}
+
+type fakeCommentCall struct {
+	ParentID int
+	StoryID  int
+	Text     string
+	Cookies  int
 }
 
 func newFakeAccountSession() *fakeAccountSession {
@@ -265,6 +275,34 @@ func (f *fakeAccountSession) actionStateCallsSnapshot() (stateCalls []int, perfo
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.actionStateCalls), slices.Clone(f.performCalls)
+}
+
+func (f *fakeAccountSession) PostComment(ctx context.Context, cookies []*http.Cookie, parentID, storyID int, text string) error {
+	f.mu.Lock()
+	f.postCommentCalls = append(f.postCommentCalls, fakeCommentCall{
+		ParentID: parentID,
+		StoryID:  storyID,
+		Text:     text,
+		Cookies:  len(cookies),
+	})
+	fn := f.postCommentFunc
+	f.mu.Unlock()
+	if fn == nil {
+		return hnweb.ErrSignedOut
+	}
+	return fn(ctx, cookies, parentID, storyID, text)
+}
+
+func (f *fakeAccountSession) servePostComment(fn func(ctx context.Context, cookies []*http.Cookie, parentID, storyID int, text string) error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.postCommentFunc = fn
+}
+
+func (f *fakeAccountSession) postCommentSnapshot() []fakeCommentCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.postCommentCalls)
 }
 
 func (f *fakeAccountSession) signIn(username string) {
