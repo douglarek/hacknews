@@ -16,47 +16,42 @@ import (
 
 const testVersion = "0.1.0.20261229010326git.b100590"
 
-// releaseServer serves the latest release API and its assets for a test.
+// releaseServer serves the rolling release's checksum and APK assets for a
+// test. The checksum file is the stable asset the client reads instead of
+// GitHub's cached release API.
 type releaseServer struct {
 	*httptest.Server
-	apk              []byte
-	sums             []byte
-	includeAPKDigest bool
-	apiStatus        int
+	apk        []byte
+	sums       []byte
+	sumsStatus int
+	apkStatus  int
 }
 
 func newReleaseServer(t *testing.T, apk string) *releaseServer {
 	t.Helper()
-	rs := &releaseServer{apk: []byte(apk), apiStatus: http.StatusOK}
-	rs.sums = []byte(fmt.Sprintf("%x  hacknews-%s.apk\n", sha256.Sum256(rs.apk), testVersion))
+	rs := &releaseServer{
+		apk:        []byte(apk),
+		sumsStatus: http.StatusOK,
+		apkStatus:  http.StatusOK,
+	}
+	rs.setSums(fmt.Sprintf("%x  hacknews-%s.apk\n", sha256.Sum256(rs.apk), testVersion))
 	rs.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/repos/douglarek/hacknews/releases/tags/latest":
-			if rs.apiStatus != http.StatusOK {
-				http.Error(w, "no release", rs.apiStatus)
+		case "/douglarek/hacknews/releases/download/latest/SHA256SUMS":
+			if rs.sumsStatus != http.StatusOK {
+				http.Error(w, "no checksums", rs.sumsStatus)
 				return
 			}
-			digest := ""
-			if rs.includeAPKDigest {
-				digest = "sha256:" + fmt.Sprintf("%x", sha256.Sum256(rs.apk))
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = w.Write(rs.sums)
+		case "/douglarek/hacknews/releases/download/latest/hacknews-" + testVersion + ".apk":
+			if rs.apkStatus != http.StatusOK {
+				http.Error(w, "no APK", rs.apkStatus)
+				return
 			}
-			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprintf(w, `{
-				"name": "Rolling (%s)",
-				"tag_name": "latest",
-				"body": "Rolling build",
-				"published_at": "2026-12-29T01:03:26Z",
-				"assets": [
-					{"name": "hacknews-%s.aab", "size": 10, "digest": "sha256:%s", "browser_download_url": "%s/download/hacknews-%s.aab"},
-					{"name": "hacknews-%s.apk", "size": %d, "digest": "%s", "browser_download_url": "%s/download/hacknews-%s.apk"},
-					{"name": "SHA256SUMS", "size": %d, "digest": "", "browser_download_url": "%s/download/SHA256SUMS"}
-				]
-			}`, testVersion, testVersion, strings.Repeat("0", 64), rs.URL, testVersion, testVersion, len(rs.apk), digest, rs.URL, testVersion, len(rs.sums), rs.URL)
-		case "/download/hacknews-" + testVersion + ".apk":
 			w.Header().Set("Content-Type", "application/vnd.android.package-archive")
-			w.Write(rs.apk)
-		case "/download/SHA256SUMS":
-			w.Write(rs.sums)
+			w.Header().Set("Content-Length", fmt.Sprintf("%d", len(rs.apk)))
+			_, _ = w.Write(rs.apk)
 		default:
 			http.NotFound(w, r)
 		}
@@ -65,13 +60,16 @@ func newReleaseServer(t *testing.T, apk string) *releaseServer {
 	return rs
 }
 
-func testClient(rs *releaseServer) *Client {
-	return &Client{HTTP: rs.Client(), APIBase: rs.URL, Repo: "douglarek/hacknews"}
+func (rs *releaseServer) setSums(s string) {
+	rs.sums = []byte(s)
 }
 
-func TestLatestWithAssetDigestAndDownload(t *testing.T) {
+func testClient(rs *releaseServer) *Client {
+	return &Client{HTTP: rs.Client(), WebBase: rs.URL, Repo: "douglarek/hacknews"}
+}
+
+func TestLatestFromSumsAndDownload(t *testing.T) {
 	rs := newReleaseServer(t, "the apk bytes")
-	rs.includeAPKDigest = true
 	client := testClient(rs)
 
 	rel, err := client.Latest(context.Background())
@@ -88,11 +86,9 @@ func TestLatestWithAssetDigestAndDownload(t *testing.T) {
 	if rel.Digest != wantSum {
 		t.Errorf("digest = %q, want %q", rel.Digest, wantSum)
 	}
-	if rel.Size != int64(len(rs.apk)) || rel.Name != "Rolling ("+testVersion+")" || rel.Notes == "" {
-		t.Errorf("release = %+v", rel)
-	}
-	if got := rel.PublishedAt.UTC().Format("2006-01-02T15:04:05Z"); got != "2026-12-29T01:03:26Z" {
-		t.Errorf("published at = %s", got)
+	wantURL := rs.URL + "/douglarek/hacknews/releases/download/latest/hacknews-" + testVersion + ".apk"
+	if rel.URL != wantURL {
+		t.Errorf("APK URL = %q, want %q", rel.URL, wantURL)
 	}
 
 	dest := filepath.Join(t.TempDir(), "updates", rel.APKName)
@@ -118,22 +114,27 @@ func TestLatestWithAssetDigestAndDownload(t *testing.T) {
 	}
 }
 
-func TestLatestFallsBackToSHA256SUMS(t *testing.T) {
+func TestLatestPicksNewestAPKFromSums(t *testing.T) {
 	rs := newReleaseServer(t, "the apk bytes")
-	rs.includeAPKDigest = false
+	newerVersion := "0.1.0.20261230000000git.c000001"
+	oldSum := sha256.Sum256(rs.apk)
+	newSum := sha256.Sum256([]byte("newer apk"))
+	rs.setSums(fmt.Sprintf(
+		"%x  hacknews-%s.apk\n%x  hacknews-%s.aab\n%x *hacknews-%s.apk\n",
+		oldSum, testVersion, oldSum, testVersion, newSum, newerVersion,
+	))
 	rel, err := testClient(rs).Latest(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("%x", sha256.Sum256(rs.apk))
-	if rel.Digest != want {
-		t.Errorf("digest = %q, want %q from SHA256SUMS", rel.Digest, want)
+	if rel.Version != newerVersion || rel.APKName != "hacknews-"+newerVersion+".apk" ||
+		rel.Digest != fmt.Sprintf("%x", newSum) {
+		t.Errorf("latest = %+v, want the newer APK from the checksum file", rel)
 	}
 }
 
 func TestDownloadRejectsWrongDigest(t *testing.T) {
 	rs := newReleaseServer(t, "the apk bytes")
-	rs.includeAPKDigest = true
 	client := testClient(rs)
 	rel, err := client.Latest(context.Background())
 	if err != nil {
@@ -156,19 +157,16 @@ func TestDownloadRejectsWrongDigest(t *testing.T) {
 
 func TestLatestReportsHTTPFailure(t *testing.T) {
 	rs := newReleaseServer(t, "the apk bytes")
-	rs.apiStatus = http.StatusForbidden
+	rs.sumsStatus = http.StatusForbidden
 	if _, err := testClient(rs).Latest(context.Background()); err == nil {
 		t.Fatal("latest succeeded on a 403")
 	}
 }
 
 func TestReleaseWithoutAPKOrChecksum(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"name":"Rolling","assets":[{"name":"hacknews-0.1.0.aab","browser_download_url":"https://example.invalid/x.aab"}]}`)
-	}))
-	defer srv.Close()
-	client := &Client{HTTP: srv.Client(), APIBase: srv.URL, Repo: "douglarek/hacknews"}
-	if _, err := client.Latest(context.Background()); err == nil {
+	rs := newReleaseServer(t, "the apk bytes")
+	rs.setSums("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  hacknews-0.1.0.aab\n")
+	if _, err := testClient(rs).Latest(context.Background()); err == nil {
 		t.Fatal("latest succeeded without an APK")
 	}
 }

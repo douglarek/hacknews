@@ -3,15 +3,14 @@
 package canary
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,9 +20,10 @@ import (
 
 const (
 	defaultRepo    = "douglarek/hacknews"
-	defaultAPIBase = "https://api.github.com"
+	defaultWebBase = "https://github.com"
 	assetPrefix    = "hacknews-"
 	assetSuffix    = ".apk"
+	sumsAsset      = "SHA256SUMS"
 )
 
 // ErrChecksumMismatch reports a downloaded APK that did not match the
@@ -33,21 +33,18 @@ var ErrChecksumMismatch = errors.New("canary: downloaded APK checksum mismatch")
 // Release is the rolling canary release: its version, the APK to install,
 // and the digest that APK must have.
 type Release struct {
-	Version     string
-	Name        string
-	APKName     string
-	URL         string
-	Size        int64
-	Digest      string // lower-case hex SHA-256 of the APK
-	PublishedAt time.Time
-	Notes       string
+	Version string
+	APKName string
+	URL     string
+	Size    int64
+	Digest  string // lower-case hex SHA-256 of the APK
 }
 
 // Client reads releases and downloads their assets from GitHub. The zero
 // value is not usable; use NewClient, or set the fields for a test.
 type Client struct {
 	HTTP      *http.Client
-	APIBase   string
+	WebBase   string
 	Repo      string
 	UserAgent string
 }
@@ -56,25 +53,10 @@ type Client struct {
 func NewClient() *Client {
 	return &Client{
 		HTTP:      &http.Client{Timeout: 20 * time.Second},
-		APIBase:   defaultAPIBase,
+		WebBase:   defaultWebBase,
 		Repo:      defaultRepo,
 		UserAgent: "Hacknews-Canary-Updater",
 	}
-}
-
-type releaseJSON struct {
-	Name        string      `json:"name"`
-	TagName     string      `json:"tag_name"`
-	Body        string      `json:"body"`
-	PublishedAt time.Time   `json:"published_at"`
-	Assets      []assetJSON `json:"assets"`
-}
-
-type assetJSON struct {
-	Name               string `json:"name"`
-	Size               int64  `json:"size"`
-	Digest             string `json:"digest"`
-	BrowserDownloadURL string `json:"browser_download_url"`
 }
 
 func (c *Client) httpClient() *http.Client {
@@ -84,76 +66,86 @@ func (c *Client) httpClient() *http.Client {
 	return http.DefaultClient
 }
 
-// Latest returns the rolling release published under the latest tag. The
-// APK asset carries the rolling version in its file name, and the release
-// digest is used to verify the download. Releases from before GitHub
-// attached digests to assets are checked against their SHA256SUMS asset.
+// Latest returns the rolling release published under the latest tag. It
+// reads the stable SHA256SUMS asset directly instead of GitHub's release
+// API: the API response is cached for up to a minute, while CI replaces the
+// release and its assets on every master build. That could hand the app a
+// cached release whose APK URL is already gone. The download URL carries no
+// such cache, and the checksum file names the release's current APK.
 func (c *Client) Latest(ctx context.Context) (Release, error) {
-	base := strings.TrimRight(c.APIBase, "/")
+	base := strings.TrimRight(c.WebBase, "/")
 	if base == "" {
-		base = defaultAPIBase
+		base = defaultWebBase
 	}
 	repo := c.Repo
 	if repo == "" {
 		repo = defaultRepo
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/repos/"+repo+"/releases/tags/latest", nil)
+	releaseBase := base + "/" + repo + "/releases/download/latest"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releaseBase+"/"+sumsAsset, nil)
 	if err != nil {
 		return Release{}, err
 	}
-	c.setHeaders(req)
+	req.Header.Set("Accept", "text/plain,application/octet-stream")
+	req.Header.Set("Cache-Control", "no-cache")
+	req.Header.Set("Pragma", "no-cache")
+	req.Header.Set("User-Agent", c.agent())
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
 		return Release{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return Release{}, fmt.Errorf("canary: latest release: HTTP %s", resp.Status)
+		return Release{}, fmt.Errorf("canary: SHA256SUMS: HTTP %s", resp.Status)
 	}
-	var body releaseJSON
-	if err := json.Unmarshal(readLimited(resp.Body, 2<<20), &body); err != nil {
-		return Release{}, fmt.Errorf("canary: decode latest release: %w", err)
-	}
-	apk, ok := findAPK(body.Assets)
-	if !ok {
-		return Release{}, errors.New("canary: latest release has no APK asset")
-	}
-	version, ok := VersionFromAPKName(apk.Name)
-	if !ok {
-		return Release{}, errors.New("canary: APK asset has no version")
-	}
-	digest, err := parseDigest(apk.Digest)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return Release{}, err
+		return Release{}, fmt.Errorf("canary: read SHA256SUMS: %w", err)
 	}
-	if digest == "" {
-		digest, err = c.digestFromSums(ctx, body.Assets, apk.Name)
-		if err != nil {
-			return Release{}, err
-		}
-	}
-	if digest == "" {
-		return Release{}, fmt.Errorf("canary: release has no SHA-256 digest for %s", apk.Name)
+	apkName, version, digest, ok := parseSHA256SUMS(data)
+	if !ok {
+		return Release{}, errors.New("canary: SHA256SUMS has no APK with a version and checksum")
 	}
 	return Release{
-		Version:     version,
-		Name:        body.Name,
-		APKName:     apk.Name,
-		URL:         apk.BrowserDownloadURL,
-		Size:        apk.Size,
-		Digest:      digest,
-		PublishedAt: body.PublishedAt,
-		Notes:       body.Body,
+		Version: version,
+		APKName: apkName,
+		URL:     releaseBase + "/" + url.PathEscape(apkName),
+		Digest:  digest,
 	}, nil
 }
 
-func findAPK(assets []assetJSON) (assetJSON, bool) {
-	for _, a := range assets {
-		if strings.HasPrefix(a.Name, assetPrefix) && strings.HasSuffix(a.Name, assetSuffix) {
-			return a, true
+// parseSHA256SUMS returns the newest rolling APK named in a sha256sum file,
+// its version and its digest. Other files, such as the AAB, are ignored.
+func parseSHA256SUMS(data []byte) (apkName, version, digest string, ok bool) {
+	var bestStamp time.Time
+	for line := range strings.SplitSeq(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			continue
+		}
+		sum, err := parseDigest(fields[0])
+		if err != nil || sum == "" {
+			continue
+		}
+		name := strings.TrimPrefix(fields[1], "*")
+		v, valid := VersionFromAPKName(name)
+		if !valid {
+			continue
+		}
+		stamp, stamped := VersionStamp(v)
+		if apkName == "" || (stamped && (bestStamp.IsZero() || stamp.After(bestStamp))) {
+			apkName, version, digest = name, v, sum
+			bestStamp = stamp
 		}
 	}
-	return assetJSON{}, false
+	return apkName, version, digest, apkName != ""
+}
+
+func (c *Client) agent() string {
+	if c.UserAgent != "" {
+		return c.UserAgent
+	}
+	return "Hacknews-Canary-Updater"
 }
 
 // VersionFromAPKName returns the rolling version in an APK asset name such
@@ -209,50 +201,6 @@ func VerifyFile(path, digest string) error {
 		return fmt.Errorf("%w: got %s, want %s", ErrChecksumMismatch, got, want)
 	}
 	return nil
-}
-
-// digestFromSums reads the SHA256SUMS asset of a release for the digest of
-// name, for releases whose assets carry no digest of their own.
-func (c *Client) digestFromSums(ctx context.Context, assets []assetJSON, name string) (string, error) {
-	for _, a := range assets {
-		if a.Name != "SHA256SUMS" {
-			continue
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.BrowserDownloadURL, nil)
-		if err != nil {
-			return "", err
-		}
-		c.setHeaders(req)
-		resp, err := c.httpClient().Do(req)
-		if err != nil {
-			return "", err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return "", fmt.Errorf("canary: SHA256SUMS: HTTP %s", resp.Status)
-		}
-		scanner := bufio.NewScanner(io.LimitReader(resp.Body, 1<<20))
-		for scanner.Scan() {
-			fields := strings.Fields(scanner.Text())
-			if len(fields) == 2 && fields[1] == name {
-				return parseDigest(fields[0])
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			return "", err
-		}
-	}
-	return "", nil
-}
-
-func (c *Client) setHeaders(req *http.Request) {
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	agent := c.UserAgent
-	if agent == "" {
-		agent = "Hacknews-Canary-Updater"
-	}
-	req.Header.Set("User-Agent", agent)
 }
 
 // Download saves the release's APK at dest, verifying the release digest
@@ -376,9 +324,4 @@ func Newer(current, latest string) bool {
 	default:
 		return latest != current
 	}
-}
-
-func readLimited(r io.Reader, limit int64) []byte {
-	b, _ := io.ReadAll(io.LimitReader(r, limit))
-	return b
 }
