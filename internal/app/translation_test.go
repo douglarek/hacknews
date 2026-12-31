@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/douglarek/hacknews/internal/hn"
 	"github.com/douglarek/hacknews/internal/hnhtml"
@@ -372,5 +373,273 @@ func TestStoryTranslationDropsLateResultAfterTextChanges(t *testing.T) {
 	})
 	if calls, seen, _ := fake.snapshot(); calls != 2 || !slices.Equal(seen[1][:1], []string{updated.Title}) {
 		t.Errorf("translations = %d calls, second segments %q", calls, seen)
+	}
+}
+
+const autoTranslationCommentID = 201
+
+// autoTranslationStoryFixture is a story with one English comment. It keeps
+// automatic translation tests to one story and one comment, so call counts
+// stay deterministic.
+func autoTranslationStoryFixture(t *testing.T, title, text string) (*App, *fakeTranslator, hn.Item) {
+	t.Helper()
+	story := hn.Item{
+		ID:          200,
+		Type:        "story",
+		By:          "pg",
+		Time:        testNow.Add(-time.Hour).Unix(),
+		Title:       title,
+		URL:         "https://example.com/story",
+		Text:        text,
+		Score:       10,
+		Descendants: 1,
+		Kids:        []int{autoTranslationCommentID},
+	}
+	comment := hn.Item{
+		ID:     autoTranslationCommentID,
+		Type:   "comment",
+		Parent: story.ID,
+		By:     "alice",
+		Time:   testNow.Add(-time.Minute).Unix(),
+		Text:   "<p>A comment in English.</p>",
+	}
+	api := newFakeAPI()
+	api.addItems(story, comment)
+	a := newTestApp(api)
+	fake := newFakeTranslator()
+	a.translator = fake
+	return a, fake, story
+}
+
+func TestAutoTranslateStoryModeLeavesCommentsManual(t *testing.T) {
+	a, fake, story := autoTranslationStoryFixture(t, "A story in English", "<p>Story body in English.</p>")
+	d := newStoryDetailForTest(a, story, 0)
+	tt := newStoryTester(t, d, 5000)
+	tt.SetLocale("zh-Hans")
+	a.autoTranslate.Set(autoTranslateStory)
+
+	waitFor(t, tt, "story auto translated", func() bool {
+		return d.translation.phase == translationReady && tt.HasText("译 "+story.Title)
+	})
+	n := waitNode(t, tt, d, autoTranslationCommentID)
+	tt.Frame()
+	if n.translation.phase != translationIdle {
+		t.Errorf("comment translation phase = %d in story-only mode, want idle", n.translation.phase)
+	}
+	calls, _, targets := fake.snapshot()
+	if calls != 1 || targets[0] != "zh-Hans" {
+		t.Errorf("translation calls = %d, targets %v; want one to zh-Hans", calls, targets)
+	}
+}
+
+func TestAutoTranslateCommentsWhenTheyMountInAllMode(t *testing.T) {
+	a, fake, story := autoTranslationStoryFixture(t, "A story in English", "<p>Story body in English.</p>")
+	d := newStoryDetailForTest(a, story, 0)
+	tt := newStoryTester(t, d, 5000)
+	tt.SetLocale("zh-Hans")
+	a.autoTranslate.Set(autoTranslateAll)
+
+	n := waitNode(t, tt, d, autoTranslationCommentID)
+	waitFor(t, tt, "story and comment auto translated", func() bool {
+		return d.translation.phase == translationReady &&
+			n.translation.phase == translationReady &&
+			tt.HasText("译 "+story.Title) &&
+			tt.HasText("译 A comment in English.")
+	})
+	if calls, _, _ := fake.snapshot(); calls != 2 {
+		t.Errorf("translation calls = %d, want 2 (story and comment)", calls)
+	}
+}
+
+func TestAutoTranslateSkipsContentInTheInterfaceLanguage(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		locale    string
+		title     string
+		text      string
+		wantCalls int
+	}{
+		{
+			name:      "Chinese story in Chinese interface",
+			locale:    "zh-Hans",
+			title:     "我用 Go 写了一个客户端",
+			text:      "<p>这是中文自述。</p>",
+			wantCalls: 0,
+		},
+		{
+			name:      "English story in English interface",
+			locale:    "en",
+			title:     "A story in English",
+			text:      "<p>English self text.</p>",
+			wantCalls: 0,
+		},
+		{
+			name:      "Chinese story in English interface",
+			locale:    "en",
+			title:     "我用 Go 写了一个客户端",
+			text:      "<p>这是中文自述。</p>",
+			wantCalls: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, fake, story := autoTranslationStoryFixture(t, tc.title, tc.text)
+			d := newStoryDetailForTest(a, story, 0)
+			tt := newStoryTester(t, d, 5000)
+			tt.SetLocale(tc.locale)
+			a.autoTranslate.Set(autoTranslateStory)
+			waitNode(t, tt, d, autoTranslationCommentID)
+			tt.Frame()
+			if tc.wantCalls > 0 {
+				waitFor(t, tt, "auto-translated story in the interface language", func() bool {
+					return d.translation.phase == translationReady && tt.HasText("译 "+story.Title)
+				})
+			} else if d.translation.phase != translationIdle || tt.HasText("译 "+story.Title) {
+				t.Errorf("same-language story was auto-translated: phase %d, texts %v", d.translation.phase, tt.Texts())
+			}
+			if calls, _, _ := fake.snapshot(); calls != tc.wantCalls {
+				t.Errorf("translation calls = %d, want %d", calls, tc.wantCalls)
+			}
+		})
+	}
+}
+
+func TestAutoTranslateStartsWhenTheSettingTurnsOn(t *testing.T) {
+	a, fake, story := autoTranslationStoryFixture(t, "A story in English", "<p>Story body in English.</p>")
+	d := newStoryDetailForTest(a, story, 0)
+	tt := newStoryTester(t, d, 5000)
+	tt.SetLocale("zh-Hans")
+	waitNode(t, tt, d, autoTranslationCommentID)
+	tt.Frame()
+	if calls, _, _ := fake.snapshot(); calls != 0 {
+		t.Fatalf("translation calls before enabling auto = %d, want 0", calls)
+	}
+
+	a.autoTranslate.Set(autoTranslateStory)
+	waitFor(t, tt, "story auto translated after enabling", func() bool {
+		return d.translation.phase == translationReady && tt.HasText("译 "+story.Title)
+	})
+}
+
+func TestAutoTranslateFailureStaysQuietUntilManualRetry(t *testing.T) {
+	a, fake, story := autoTranslationStoryFixture(t, "A story in English", "<p>Story body in English.</p>")
+	fake.setError(errors.New("offline"))
+	d := newStoryDetailForTest(a, story, 0)
+	tt := newStoryTester(t, d, 5000)
+	tt.SetLocale("zh-Hans")
+	a.autoTranslate.Set(autoTranslateStory)
+
+	waitFor(t, tt, "quiet story auto-translation failure", func() bool {
+		return d.translation.phase == translationFailed
+	})
+	if !d.translation.automatic {
+		t.Error("automatic failure lost its automatic mark")
+	}
+	if tt.HasText(locales.TranslationFailed()) {
+		t.Errorf("automatic failure shows the error row: %v", tt.Texts())
+	}
+	if !tt.HasText(story.Title) {
+		t.Errorf("failed translation did not keep the original: %v", tt.Texts())
+	}
+
+	// Retrying from the icon is manual, so another failure may show the
+	// error row and its retry action.
+	if err := tt.Click(locales.TranslationRetry()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "manual retry failure", func() bool {
+		return d.translation.phase == translationFailed &&
+			!d.translation.automatic &&
+			tt.HasText(locales.TranslationFailed())
+	})
+	fake.setError(nil)
+	if err := tt.Click(locales.ActionRetry()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "manual retry after the error row", func() bool {
+		return d.translation.phase == translationReady && tt.HasText("译 "+story.Title)
+	})
+	if calls, _, _ := fake.snapshot(); calls != 3 {
+		t.Errorf("translation calls = %d, want 3 (auto, manual failure, manual retry)", calls)
+	}
+}
+
+func TestAutoTranslateCommentFailureStaysQuiet(t *testing.T) {
+	a, fake, story := autoTranslationStoryFixture(t, "我用 Go 写了一个客户端", "<p>这是中文自述。</p>")
+	fake.setError(errors.New("offline"))
+	d := newStoryDetailForTest(a, story, 0)
+	tt := newStoryTester(t, d, 5000)
+	tt.SetLocale("zh-Hans")
+	a.autoTranslate.Set(autoTranslateAll)
+
+	n := waitNode(t, tt, d, autoTranslationCommentID)
+	waitFor(t, tt, "quiet comment auto-translation failure", func() bool {
+		return d.translation.phase == translationIdle && n.translation.phase == translationFailed
+	})
+	if !n.translation.automatic {
+		t.Error("automatic comment failure lost its automatic mark")
+	}
+	if tt.HasText(locales.TranslationFailed()) {
+		t.Errorf("automatic comment failure shows the error row: %v", tt.Texts())
+	}
+	if !tt.HasText("A comment in English.") {
+		t.Errorf("failed comment translation did not keep the original: %v", tt.Texts())
+	}
+
+	if err := tt.Click(locales.TranslationRetry()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "manual comment retry failure", func() bool {
+		return n.translation.phase == translationFailed &&
+			!n.translation.automatic &&
+			tt.HasText(locales.TranslationFailed())
+	})
+	fake.setError(nil)
+	if err := tt.Click(locales.ActionRetry()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "manual comment retry success", func() bool {
+		return n.translation.phase == translationReady && tt.HasText("译 A comment in English.")
+	})
+}
+
+func TestAutoTranslateDoesNotRetakeOriginalAfterTextChanges(t *testing.T) {
+	a, fake, story := autoTranslationStoryFixture(t, "Original title", "<p>Original text.</p>")
+	d := newStoryDetailForTest(a, story, 0)
+	tt := newStoryTester(t, d, 5000)
+	tt.SetLocale("zh-Hans")
+	a.autoTranslate.Set(autoTranslateStory)
+
+	waitFor(t, tt, "auto-translated story", func() bool {
+		return d.translation.phase == translationReady && tt.HasText("译 "+story.Title)
+	})
+	if err := tt.Click(locales.TranslationShowOriginal()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "original after auto-translation", func() bool {
+		return d.translation.showingOriginal && tt.HasText(story.Title) && !tt.HasText("译 "+story.Title)
+	})
+
+	updated := story
+	updated.Title = "Edited title"
+	updated.Text = "<p>Edited text.</p>"
+	d.story.Set(updated)
+	waitFor(t, tt, "edited story stays original", func() bool {
+		return d.storyTranslationView(updated, "zh-Hans").phase == translationIdle &&
+			tt.HasText(updated.Title) &&
+			!tt.HasText("译 "+updated.Title)
+	})
+	tt.Frame()
+	if calls, _, _ := fake.snapshot(); calls != 1 {
+		t.Errorf("translation calls = %d after manual original and text change, want 1", calls)
+	}
+
+	if err := tt.Click(locales.TranslationStoryAction()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "manual translation of edited story", func() bool {
+		return d.translation.phase == translationReady && tt.HasText("译 "+updated.Title)
+	})
+	if calls, _, _ := fake.snapshot(); calls != 2 {
+		t.Errorf("translation calls = %d after manual translation, want 2", calls)
 	}
 }

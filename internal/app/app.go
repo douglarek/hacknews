@@ -74,6 +74,11 @@ type App struct {
 	linkMode     *ui.Signal[int]
 	loadLinkMode func() (int, bool)
 	saveLinkMode func(int) error
+	// autoTranslate is how much opens translated automatically: off, story
+	// only, or story and comments. Like linkMode it is saved in preferences.
+	autoTranslate     *ui.Signal[int]
+	loadAutoTranslate func() (int, bool)
+	saveAutoTranslate func(int) error
 	// browser is the open link browser. It lives in an overlay above the
 	// story page, so that page can split around it as it opens and closes.
 	browser *ui.Signal[*browserSession]
@@ -94,22 +99,25 @@ func New(api API, web *hnweb.Client) *App {
 	a := newApp(api, webSession{client: web})
 	a.loadLinkMode = loadLinkModeSetting
 	a.saveLinkMode = saveLinkModeSetting
+	a.loadAutoTranslate = loadAutoTranslateSetting
+	a.saveAutoTranslate = saveAutoTranslateSetting
 	return a
 }
 
 func newApp(api API, session accountSession) *App {
 	a := &App{
-		api:        api,
-		tab:        ui.NewSignal(0),
-		pages:      ui.NewScrollState(),
-		router:     ui.NewRouter("/"),
-		rootActive: ui.NewSignal(true),
-		stories:    make(map[int]storyRoute),
-		account:    newAccountModel(session),
-		updates:    newDefaultUpdater(),
-		translator: newDefaultTranslator(),
-		linkMode:   ui.NewSignal(linkModeInApp),
-		browser:    ui.NewSignal[*browserSession](nil),
+		api:           api,
+		tab:           ui.NewSignal(0),
+		pages:         ui.NewScrollState(),
+		router:        ui.NewRouter("/"),
+		rootActive:    ui.NewSignal(true),
+		stories:       make(map[int]storyRoute),
+		account:       newAccountModel(session),
+		updates:       newDefaultUpdater(),
+		translator:    newDefaultTranslator(),
+		linkMode:      ui.NewSignal(linkModeInApp),
+		autoTranslate: ui.NewSignal(autoTranslateOff),
+		browser:       ui.NewSignal[*browserSession](nil),
 		share: func(win *mygo.Window, o mygo.ShareOptions) error {
 			return win.Share(o)
 		},

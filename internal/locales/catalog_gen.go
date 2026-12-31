@@ -794,6 +794,90 @@ func (msgs Messages) SettingsLinksSystemHint() string {
 	return Catalog.Format(msgs.locale, "settingsLinksSystemHint", nil)
 }
 
+// SettingsAutoTranslate says "Auto-translate"
+// in the language the app shows.
+func SettingsAutoTranslate() string {
+	return Catalog.Say("settingsAutoTranslate", nil)
+}
+
+// SettingsAutoTranslate says "Auto-translate"
+// in the language of msgs.
+func (msgs Messages) SettingsAutoTranslate() string {
+	return Catalog.Format(msgs.locale, "settingsAutoTranslate", nil)
+}
+
+// SettingsAutoTranslateOff says "Off"
+// in the language the app shows.
+func SettingsAutoTranslateOff() string {
+	return Catalog.Say("settingsAutoTranslateOff", nil)
+}
+
+// SettingsAutoTranslateOff says "Off"
+// in the language of msgs.
+func (msgs Messages) SettingsAutoTranslateOff() string {
+	return Catalog.Format(msgs.locale, "settingsAutoTranslateOff", nil)
+}
+
+// SettingsAutoTranslateStory says "Story"
+// in the language the app shows.
+func SettingsAutoTranslateStory() string {
+	return Catalog.Say("settingsAutoTranslateStory", nil)
+}
+
+// SettingsAutoTranslateStory says "Story"
+// in the language of msgs.
+func (msgs Messages) SettingsAutoTranslateStory() string {
+	return Catalog.Format(msgs.locale, "settingsAutoTranslateStory", nil)
+}
+
+// SettingsAutoTranslateAll says "All"
+// in the language the app shows.
+func SettingsAutoTranslateAll() string {
+	return Catalog.Say("settingsAutoTranslateAll", nil)
+}
+
+// SettingsAutoTranslateAll says "All"
+// in the language of msgs.
+func (msgs Messages) SettingsAutoTranslateAll() string {
+	return Catalog.Format(msgs.locale, "settingsAutoTranslateAll", nil)
+}
+
+// SettingsAutoTranslateOffHint says "Nothing translates until you tap the translate icon."
+// in the language the app shows.
+func SettingsAutoTranslateOffHint() string {
+	return Catalog.Say("settingsAutoTranslateOffHint", nil)
+}
+
+// SettingsAutoTranslateOffHint says "Nothing translates until you tap the translate icon."
+// in the language of msgs.
+func (msgs Messages) SettingsAutoTranslateOffHint() string {
+	return Catalog.Format(msgs.locale, "settingsAutoTranslateOffHint", nil)
+}
+
+// SettingsAutoTranslateStoryHint says "Translate a story's title and text when it opens, when the content is in a different language from the interface. Com…"
+// in the language the app shows.
+func SettingsAutoTranslateStoryHint() string {
+	return Catalog.Say("settingsAutoTranslateStoryHint", nil)
+}
+
+// SettingsAutoTranslateStoryHint says "Translate a story's title and text when it opens, when the content is in a different language from the interface. Com…"
+// in the language of msgs.
+func (msgs Messages) SettingsAutoTranslateStoryHint() string {
+	return Catalog.Format(msgs.locale, "settingsAutoTranslateStoryHint", nil)
+}
+
+// SettingsAutoTranslateAllHint says "Translate a story's title and text when it opens, and each comment as it expands and comes near the screen. Content a…"
+// in the language the app shows.
+func SettingsAutoTranslateAllHint() string {
+	return Catalog.Say("settingsAutoTranslateAllHint", nil)
+}
+
+// SettingsAutoTranslateAllHint says "Translate a story's title and text when it opens, and each comment as it expands and comes near the screen. Content a…"
+// in the language of msgs.
+func (msgs Messages) SettingsAutoTranslateAllHint() string {
+	return Catalog.Format(msgs.locale, "settingsAutoTranslateAllHint", nil)
+}
+
 // SettingsSaveFailed says "Couldn't save this setting."
 // in the language the app shows.
 func SettingsSaveFailed() string {

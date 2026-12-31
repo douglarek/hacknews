@@ -292,6 +292,11 @@ func (a *App) storyView(d *storyDetail) {
 
 func storyHeader(d *storyDetail, now time.Time) {
 	c := ui.Current()
+	ui.Watch(func() bool { return d.storyAutoPending(c) }, func(pending, _ bool) {
+		if pending {
+			d.autoTranslateStory()
+		}
+	})
 	ui.Dynamic(func() {
 		d.translationRev.Get()
 		storyHeaderBody(d, now, c)
@@ -460,7 +465,7 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 			})
 		}
 
-		if tr.phase == translationFailed {
+		if tr.phase == translationFailed && !tr.automatic {
 			translationFailureRow(d.storyTranslationAction)
 		}
 	})
