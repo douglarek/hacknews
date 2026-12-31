@@ -18,6 +18,7 @@ const screenshotDir = "../../docs/screenshots"
 const (
 	screenshotStoryTitle  = "Show HN：用 Go 编写的 Android 原生 Hacker News 阅读器"
 	screenshotRootComment = "第一条根评论，带斜体，还有一个链接。"
+	screenshotVersion     = "0.1.0.20261231113943git.d23b59d"
 )
 
 // screenshotTranslations turns the fixtures' English into the Chinese shown
@@ -80,10 +81,11 @@ func (screenshotTranslator) Translate(_ context.Context, segments []string, targ
 }
 
 // TestScreenshots writes the three light images used by the README under
-// docs/screenshots from the real views and their native rendering. They show
-// the Chinese interface with a signed-in reader and automatic translation,
-// using an in-memory Hacker News and a deterministic local translator. It is
-// opt-in so an ordinary test run does not touch the repository:
+// docs/screenshots from the real views and their native rendering: the feed,
+// a story with automatic translation, and the account settings. They show the
+// Chinese interface with a signed-in reader, using an in-memory Hacker News
+// and a deterministic local translator. It is opt-in so an ordinary test run
+// does not touch the repository:
 //
 //	HACKNEWS_SCREENSHOTS=1 go test -run TestScreenshots ./internal/app
 func TestScreenshots(t *testing.T) {
@@ -104,7 +106,7 @@ func TestScreenshots(t *testing.T) {
 
 	t.Run("story-route-light", func(t *testing.T) {
 		a, _, story, _ := shellFixture(t)
-		accountSessionOf(t, a).signIn("reader")
+		accountSessionOf(t, a).signIn("douglarek")
 		a.translator = screenshotTranslator{}
 		tt := newShellTester(t, a, 844)
 		tt.SetLocale("zh-Hans")
@@ -126,37 +128,28 @@ func TestScreenshots(t *testing.T) {
 		saveScreenshot(t, tt, "story-route-light.png")
 	})
 
-	t.Run("comments-light", func(t *testing.T) {
-		tt, d := newThreadTester(t, 390, 844)
-		waitNode(t, tt, d, 1)
-		waitFor(t, tt, "signed-in translated comments", func() bool {
-			return tt.HasText(screenshotRootComment) &&
-				tt.HasText(locales.ActionReplyTo("pg"))
+	t.Run("settings-light", func(t *testing.T) {
+		a, _, _, _ := shellFixture(t)
+		accountSessionOf(t, a).signIn("douglarek")
+		a.autoTranslate.Set(autoTranslateAll)
+		a.updates.installer = &fakeUpdateInstaller{can: true}
+		a.updates.currentVersion = screenshotVersion
+		tt := newShellTester(t, a, 844)
+		tt.SetLocale("zh-Hans")
+		waitFor(t, tt, "top feed", func() bool { return a.feeds[0].model.status.Peek() == feedReady })
+		openAccountPage(t, tt)
+		waitFor(t, tt, "signed-in account settings", func() bool {
+			return a.account.state.Peek().kind == accountSignedIn &&
+				tt.HasText(locales.SettingsAutoTranslate()) &&
+				tt.HasText(locales.SettingsUpdateTitle())
 		})
 		tt.SetScale(2)
-		scrollToComment(t, tt, screenshotRootComment, 48)
-		saveScreenshot(t, tt, "comments-light.png")
+		// The account page's settings sit at the bottom; scroll there so
+		// the whole settings block fits in the image.
+		tt.Scroll(ui.Point{X: 195, Y: 422}, 0, 1000)
+		tt.Frame()
+		saveScreenshot(t, tt, "settings-light.png")
 	})
-}
-
-func newThreadTester(t *testing.T, width, height float32) (*ui.Tester, *storyDetail) {
-	t.Helper()
-	story, items := threadFixture()
-	api := newFakeAPI()
-	api.addItems(sliceValues(items)...)
-	a := newTestApp(api)
-	accountSessionOf(t, a).signIn("reader")
-	a.translator = screenshotTranslator{}
-	d := newStoryDetailForTest(a, story, 0)
-	tt := ui.NewTester(func() { a.storyView(d) }, width, height)
-	tt.SetLocale("zh-Hans")
-	a.autoTranslate.Set(autoTranslateAll)
-	t.Cleanup(func() {
-		if d.store != nil {
-			d.store.Close()
-		}
-	})
-	return tt, d
 }
 
 func newShellScreenshotTester(t *testing.T) (*ui.Tester, *App) {
@@ -175,34 +168,6 @@ func newShellScreenshotTester(t *testing.T) (*ui.Tester, *App) {
 	waitFor(t, tt, "shell feed", func() bool { return a.feeds[0].model.status.Peek() == feedReady })
 	tt.Frame()
 	return tt, a
-}
-
-// scrollToComment scrolls the list until the comment's text shows near the
-// top, leaving room for the header. Tester.Find returns the shown box, so
-// the loop needs no assumptions about the list's scroll physics beyond the
-// direction a wheel scrolls.
-func scrollToComment(t *testing.T, tt *ui.Tester, text string, top float32) {
-	t.Helper()
-	center := ui.Point{X: 195, Y: 422}
-	for range 12 {
-		box, ok := tt.Find(text)
-		if ok && box.Y <= top {
-			return
-		}
-		if !ok {
-			// The row may not be built yet; scroll down to bring it near.
-			tt.Scroll(center, 0, 240)
-			continue
-		}
-		step := min(box.Y-top, float32(240))
-		if step <= 4 {
-			return
-		}
-		tt.Scroll(center, 0, step)
-	}
-	if box, ok := tt.Find(text); !ok || box.Y > top+24 {
-		t.Fatalf("comment text %q did not reach the top (box %+v, found %v)", text, box, ok)
-	}
 }
 
 func saveScreenshot(t *testing.T, tt *ui.Tester, name string) {

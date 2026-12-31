@@ -6,6 +6,6 @@
   <tr>
     <td><img src="docs/screenshots/shell-light.png" width="280" alt="Feed"></td>
     <td><img src="docs/screenshots/story-route-light.png" width="280" alt="Story"></td>
-    <td><img src="docs/screenshots/comments-light.png" width="280" alt="Comments"></td>
+    <td><img src="docs/screenshots/settings-light.png" width="280" alt="Settings"></td>
   </tr>
 </table>
