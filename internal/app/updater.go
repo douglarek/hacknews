@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -25,6 +26,7 @@ const (
 	updateReady
 	updateNeedsPermission
 	updateInstalling
+	updateInstalled
 	updateFailed
 )
 
@@ -52,6 +54,7 @@ type updateInstaller interface {
 	CanInstall() (bool, error)
 	OpenInstallSettings() error
 	Install(path string) error
+	OnInstallStatus(f func(ok bool, message string)) io.Closer
 }
 
 // updater owns the canary update state of one app. It lives on App so a
@@ -75,13 +78,14 @@ type updater struct {
 	apkPath     string
 	checking    bool
 	downloading bool
+	installSub  io.Closer
 }
 
 func newUpdater(client updateClient, installer updateInstaller, currentVersion string) *updater {
 	if currentVersion == "" {
 		currentVersion = "dev"
 	}
-	return &updater{
+	u := &updater{
 		client:         client,
 		installer:      installer,
 		currentVersion: currentVersion,
@@ -90,6 +94,8 @@ func newUpdater(client updateClient, installer updateInstaller, currentVersion s
 		latestVersion:  ui.NewSignal(""),
 		progress:       ui.NewSignal[float32](0),
 	}
+	u.subscribeInstaller()
+	return u
 }
 
 // newDefaultUpdater makes the updater the app uses: the GitHub release
@@ -107,7 +113,36 @@ func (u *updater) connectInstaller() {
 	}
 	if inst, err := apkinstall.NewInstaller(); err == nil && inst != nil {
 		u.installer = inst
+		u.subscribeInstaller()
 	}
+}
+
+// subscribeInstaller keeps one subscription for the installer's final
+// results. The native module calls it on Go's main thread, so the signals
+// below are safe to write there.
+func (u *updater) subscribeInstaller() {
+	if u == nil || u.installer == nil || u.installSub != nil {
+		return
+	}
+	u.installSub = u.installer.OnInstallStatus(u.onInstallStatus)
+}
+
+// onInstallStatus handles the PackageInstaller session's final result. A
+// successful install leaves this process running the old build until the
+// app restarts; a failure keeps the downloaded APK so the install can be
+// retried from the same button.
+func (u *updater) onInstallStatus(ok bool, _ string) {
+	if u == nil {
+		return
+	}
+	if !ok {
+		u.failure.Set(updateInstallFailed)
+		u.phase.Set(updateFailed)
+		return
+	}
+	u.apkPath = ""
+	u.failure.Set(updateNoFailure)
+	u.phase.Set(updateInstalled)
 }
 
 // available reports whether this build can install updates in the app.

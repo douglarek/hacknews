@@ -48,7 +48,7 @@ func (a *App) accountUpdateSection(c *ui.Context) {
 			s.LineHeight(1.4),
 			s.Dynamic(func() s.Attr {
 				switch u.phase.Get() {
-				case updateAvailable, updateReady, updateNeedsPermission, updateInstalling, updateFailed:
+				case updateAvailable, updateReady, updateNeedsPermission, updateInstalling, updateInstalled, updateFailed:
 					return s.TextColor(brand)
 				case updateUpToDate:
 					return s.TextColor(s.Palette.Text)
@@ -98,6 +98,8 @@ func updateStatusText(u *updater) string {
 		return locales.SettingsUpdatePermission()
 	case updateInstalling:
 		return locales.SettingsUpdateInstalling()
+	case updateInstalled:
+		return locales.SettingsUpdateInstalled()
 	case updateFailed:
 		switch u.failure.Get() {
 		case updateCheckFailed:
@@ -128,6 +130,10 @@ func updateActionButton(c *ui.Context, u *updater) {
 		updateButton(locales.SettingsUpdateDownloadingButton(), true, true, nil)
 	case updateReady, updateNeedsPermission, updateInstalling:
 		updateButton(locales.SettingsUpdateInstall(), true, false, func() { u.install(c) })
+	case updateInstalled:
+		// The replacement is installed; this process keeps running the old
+		// build until the reader restarts the app.
+		return
 	case updateFailed:
 		switch failure {
 		case updateDownloadFailed, updateChecksumFailed:

@@ -1,10 +1,13 @@
 // Package installer is a native module for Android's package installer: it
 // checks whether this app may install apps, opens the system screen that
-// grants that permission, and hands a downloaded APK to the system installer.
+// grants that permission, streams a downloaded APK into a PackageInstaller
+// session, and reports how the install finished.
 package installer
 
+import "io"
+
 // Installer checks and asks for the permission to install apps from this
-// app, and opens the system installer for a downloaded APK.
+// app, and installs a downloaded APK through a PackageInstaller session.
 //
 //mygo:native
 //mygo:mainthread
@@ -15,8 +18,14 @@ type Installer interface {
 	// OpenInstallSettings opens the system settings page where the user
 	// allows this app to install unknown apps.
 	OpenInstallSettings() error
-	// Install opens the system package installer for the APK at path. The
-	// path must be inside a directory MyGo shares with other apps (the app's
-	// files or cache directory).
+	// Install streams the APK at path into a fresh PackageInstaller session
+	// and commits it. This app's package is updated only after the user
+	// confirms the system prompt; the implementation handles that prompt
+	// from the install-status broadcast. The path must be in the app's
+	// files or cache directory.
 	Install(path string) error
+	// OnInstallStatus calls f when an install session reaches a final
+	// result. Success clears the APK; a failure carries the system's
+	// message. Closing the subscription stops the callbacks.
+	OnInstallStatus(f func(ok bool, message string)) io.Closer
 }
