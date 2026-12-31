@@ -1,6 +1,6 @@
 # Hacknews
 
-用 Go 与 [MyGo](https://github.com/egoist/mygo) 原生 UI 构建的 Hacker News Android 阅读器，数据来自 [Hacker News 官方 API](https://github.com/HackerNews/API)。
+用 Go 与 [MyGo](https://github.com/egoist/mygo) 原生构建的 Hacker News Android 阅读器，数据来自 [Hacker News 官方 API](https://github.com/HackerNews/API)。
 
 <table>
   <tr>
