@@ -46,7 +46,6 @@ type translationState struct {
 	target          string
 	fingerprint     string
 	translations    []string
-	sourceLanguage  string
 	showingOriginal bool
 	segments        int
 	request         uint64
@@ -240,7 +239,6 @@ type translationView struct {
 	phase           translationPhase
 	target          string
 	fingerprint     string
-	sourceLanguage  string
 	showingOriginal bool
 	canTranslate    bool
 	title           string
@@ -265,7 +263,6 @@ func (t *translationState) view(doc translationDocument, locale, originalTitle s
 	}
 	if phase == translationReady {
 		view.showingOriginal = t.showingOriginal
-		view.sourceLanguage = t.sourceLanguage
 		if !t.showingOriginal && len(t.translations) == len(segments) {
 			translated := doc.translated(t.translations, target)
 			view.title = translated.title
@@ -366,7 +363,6 @@ func (d *storyDetail) applyStoryTranslation(request uint64, target, fingerprint 
 	} else {
 		d.translation.phase = translationReady
 		d.translation.translations = slices.Clone(result.Segments)
-		d.translation.sourceLanguage = result.SourceLanguage
 		d.translation.showingOriginal = false
 	}
 	d.bumpStoryTranslation()
@@ -435,7 +431,6 @@ func (d *storyDetail) applyCommentTranslation(n *commentNode, request uint64, ta
 	} else {
 		n.translation.phase = translationReady
 		n.translation.translations = slices.Clone(result.Segments)
-		n.translation.sourceLanguage = result.SourceLanguage
 		n.translation.showingOriginal = false
 	}
 	n.rev.Set(n.rev.Peek() + 1)

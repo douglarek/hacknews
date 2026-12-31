@@ -1,28 +1,9 @@
 package app
 
 import (
-	"strings"
-
 	"github.com/douglarek/hacknews/internal/locales"
-	"github.com/egoist/mygo/i18n"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-)
-
-// translationNoteStyle is the quiet, full-width switch between a translation
-// and its original. The whole row is one touch target.
-var translationNoteStyle = s.Of(
-	s.Direction(s.Horizontal),
-	s.Width(s.Fill),
-	s.Align(s.Center),
-	s.Gap(6),
-	s.Padding(4, 0),
-	s.MinHeight(32),
-	s.Radius(8),
-	s.Background(s.Transparent),
-	s.Hover(s.Background(s.Palette.SurfaceHover)),
-	s.Pressed(s.Background(s.Palette.SurfacePressed)),
-	s.Cursor(s.CursorPointer),
 )
 
 // translationActionLabel names the icon button for its current state. idle
@@ -32,7 +13,7 @@ func translationActionLabel(idle string, phase translationPhase, showingOriginal
 	case translationLoading:
 		return locales.TranslationTranslating()
 	case translationReady:
-		return translationNoteAction(showingOriginal)
+		return translationToggleLabel(showingOriginal)
 	case translationFailed:
 		return locales.TranslationRetry()
 	default:
@@ -40,46 +21,20 @@ func translationActionLabel(idle string, phase translationPhase, showingOriginal
 	}
 }
 
-func translationNoteAction(showingOriginal bool) string {
+// translationToggleLabel describes what clicking the translation icon does:
+// while the translation shows it offers the original, and while the original
+// shows it offers the translation again.
+func translationToggleLabel(showingOriginal bool) string {
 	if showingOriginal {
 		return locales.TranslationShowTranslation()
 	}
 	return locales.TranslationShowOriginal()
 }
 
-// translationNoteText says what the reader is looking at and which language
-// the translation came from, when the provider told us.
-func translationNoteText(sourceLanguage string, showingOriginal bool) string {
-	if showingOriginal {
-		return locales.TranslationOriginal()
-	}
-	if language := translationLanguageName(sourceLanguage); language != "" {
-		return locales.TranslationFrom(language)
-	}
-	return locales.TranslationDone()
-}
-
-func translationLanguageName(code string) string {
-	code = strings.TrimSpace(code)
-	if code == "" {
-		return ""
-	}
-	base := strings.ToLower(strings.ReplaceAll(code, "_", "-"))
-	if i := strings.IndexByte(base, '-'); i >= 0 {
-		base = base[:i]
-	}
-	switch base {
-	case "en":
-		return locales.TranslationLanguageEnglish()
-	case "zh":
-		return locales.TranslationLanguageChinese()
-	}
-	if name := i18n.Autonym(code); name != "" {
-		return name
-	}
-	return code
-}
-
+// translationButton is the single control that starts a translation and
+// switches between the translation and the original. The icon alone shows
+// which text is on screen: muted while the original shows, brand-coloured
+// while the translation shows.
 func translationButton(style s.Attr, phase translationPhase, showingOriginal bool, idle string, onClick func()) ui.Element {
 	label := translationActionLabel(idle, phase, showingOriginal)
 	btn := ui.ButtonBase().Label(label).Tooltip(label).Style(style).OnClick(onClick)
@@ -92,29 +47,10 @@ func translationButton(style s.Attr, phase translationPhase, showingOriginal boo
 		attrs := []s.Attr{s.Width(20), s.Height(20)}
 		if phase == translationReady && !showingOriginal {
 			attrs = append(attrs, s.TextColor(brand))
+		} else if phase == translationReady {
+			attrs = append(attrs, s.TextColor(s.Palette.TextMuted))
 		}
 		ui.Icon(iconTranslate).Style(attrs...)
-	})
-	return btn
-}
-
-func translationNote(label, action string, onClick func()) ui.Element {
-	btn := ui.ButtonBase().Label(action).Tooltip(action).Style(translationNoteStyle).OnClick(onClick)
-	btn.Children(func() {
-		ui.Icon(iconTranslate).Style(s.Width(14), s.Height(14), s.TextColor(brand), s.NoShrink(true))
-		ui.Text(label).Style(
-			s.FontSize(12.5),
-			s.TextColor(s.Palette.TextMuted),
-			s.Grow(1),
-			s.MaxLines(1),
-		)
-		ui.Text(action).Style(
-			s.FontSize(12.5),
-			s.FontWeight(s.Semibold),
-			s.TextColor(brand),
-			s.NoWrap(true),
-			s.NoShrink(true),
-		)
 	})
 	return btn
 }
