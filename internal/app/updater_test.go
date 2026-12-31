@@ -22,13 +22,16 @@ const (
 )
 
 type fakeUpdateClient struct {
-	mu            sync.Mutex
-	release       canary.Release
-	latestErr     error
-	downloadErr   error
-	content       []byte
-	latestCalls   int
-	downloadCalls int
+	mu               sync.Mutex
+	release          canary.Release
+	latestErr        error
+	downloadErr      error
+	latestQueue      []canary.Release
+	downloadErrQueue []error
+	content          []byte
+	latestCalls      int
+	downloadCalls    int
+	downloadVersions []string
 }
 
 func (f *fakeUpdateClient) Latest(context.Context) (canary.Release, error) {
@@ -38,14 +41,24 @@ func (f *fakeUpdateClient) Latest(context.Context) (canary.Release, error) {
 	if f.latestErr != nil {
 		return canary.Release{}, f.latestErr
 	}
+	if len(f.latestQueue) > 0 {
+		release := f.latestQueue[0]
+		f.latestQueue = f.latestQueue[1:]
+		return release, nil
+	}
 	return f.release, nil
 }
 
-func (f *fakeUpdateClient) Download(_ context.Context, _ canary.Release, dest string, progress func(done, total int64)) error {
+func (f *fakeUpdateClient) Download(_ context.Context, rel canary.Release, dest string, progress func(done, total int64)) error {
 	f.mu.Lock()
 	f.downloadCalls++
+	f.downloadVersions = append(f.downloadVersions, rel.Version)
 	content := append([]byte(nil), f.content...)
 	err := f.downloadErr
+	if len(f.downloadErrQueue) > 0 {
+		err = f.downloadErrQueue[0]
+		f.downloadErrQueue = f.downloadErrQueue[1:]
+	}
 	f.mu.Unlock()
 	if err != nil {
 		return err
@@ -78,6 +91,24 @@ func (f *fakeUpdateClient) setDownloadErr(err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.downloadErr = err
+}
+
+func (f *fakeUpdateClient) queueLatest(releases ...canary.Release) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.latestQueue = append(f.latestQueue, releases...)
+}
+
+func (f *fakeUpdateClient) queueDownloadErrors(errs ...error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.downloadErrQueue = append(f.downloadErrQueue, errs...)
+}
+
+func (f *fakeUpdateClient) downloadVersionList() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.downloadVersions...)
 }
 
 type fakeUpdateInstaller struct {
@@ -280,8 +311,8 @@ func TestAccountDownloadsAndInstallsUpdate(t *testing.T) {
 	if opened, installed := installer.state(); opened != 1 || len(installed) != 1 || installed[0] != apkPath {
 		t.Errorf("install calls: opened %d, installed %v; want 1 and [%s]", opened, installed, apkPath)
 	}
-	if latest, download := client.calls(); latest != 1 || download != 1 {
-		t.Errorf("update calls = latest %d download %d, want 1/1", latest, download)
+	if latest, download := client.calls(); latest != 2 || download != 1 {
+		t.Errorf("update calls = latest %d download %d, want 2/1", latest, download)
 	}
 }
 
@@ -354,6 +385,57 @@ func TestAccountHandlesInstallStatus(t *testing.T) {
 				waitAccessNamed(t, tt, locales.SettingsUpdateInstall())
 			}
 		})
+	}
+}
+
+func TestDownloadRefreshesTheReleaseWhenItChanges(t *testing.T) {
+	a, _, _, _ := shellFixture(t)
+	oldRelease := canary.Release{
+		Version: "0.1.0.20261230100000git.aaaaaaa",
+		APKName: "hacknews-0.1.0.20261230100000git.aaaaaaa.apk",
+	}
+	newRelease := canary.Release{
+		Version: "0.1.0.20261230110000git.bbbbbbb",
+		APKName: "hacknews-0.1.0.20261230110000git.bbbbbbb.apk",
+	}
+	content := []byte("refreshed canary apk")
+	client := &fakeUpdateClient{content: content}
+	client.queueLatest(oldRelease, oldRelease, newRelease)
+	client.queueDownloadErrors(errors.New("canary: download APK: HTTP 404 Not Found"))
+	installer := &fakeUpdateInstaller{can: true}
+	u := withTestUpdater(t, a, client, installer, currentTestVersion)
+	tt := openSettingsForUpdater(t, a)
+
+	if err := tt.Click(locales.SettingsUpdateCheck()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "first release offered", func() bool {
+		return a.updates.phase.Peek() == updateAvailable &&
+			tt.HasText(locales.SettingsUpdateAvailable(oldRelease.Version))
+	})
+	if err := tt.Click(locales.SettingsUpdateDownload()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "replacement release downloaded", func() bool {
+		return a.updates.phase.Peek() == updateReady
+	})
+	if u.latestVersion.Peek() != newRelease.Version || u.release.Version != newRelease.Version {
+		t.Errorf("release after replacement = latest %q, release %q; want %q",
+			u.latestVersion.Peek(), u.release.Version, newRelease.Version)
+	}
+	got, err := os.ReadFile(filepath.Join(u.updateDir, newRelease.APKName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(content) {
+		t.Errorf("downloaded APK = %q, want %q", got, content)
+	}
+	if versions := client.downloadVersionList(); len(versions) != 2 ||
+		versions[0] != oldRelease.Version || versions[1] != newRelease.Version {
+		t.Errorf("Download versions = %v, want [%s %s]", versions, oldRelease.Version, newRelease.Version)
+	}
+	if latest, download := client.calls(); latest != 3 || download != 2 {
+		t.Errorf("update calls = latest %d download %d, want 3/2", latest, download)
 	}
 }
 
@@ -522,7 +604,7 @@ func TestAccountUpdateFailuresCanBeRetried(t *testing.T) {
 	waitFor(t, tt, "retried download ready", func() bool {
 		return a.updates.phase.Peek() == updateReady
 	})
-	if latest, download := client.calls(); latest != 2 || download != 2 {
-		t.Errorf("update calls = latest %d download %d, want 2/2", latest, download)
+	if latest, download := client.calls(); latest != 5 || download != 2 {
+		t.Errorf("update calls = latest %d download %d, want 5/2", latest, download)
 	}
 }

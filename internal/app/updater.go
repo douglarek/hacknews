@@ -217,8 +217,6 @@ func (u *updater) download(c *ui.Context) {
 		u.phase.Set(updateFailed)
 		return
 	}
-	rel := u.release
-	dest := filepath.Join(dir, rel.APKName)
 	u.downloading = true
 	u.apkPath = ""
 	u.failure.Set(updateNoFailure)
@@ -226,37 +224,69 @@ func (u *updater) download(c *ui.Context) {
 	u.phase.Set(updateDownloading)
 	client := u.client
 	go func() {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			c.Post(func() { u.finishDownload(err, dest) })
-			return
-		}
-		// A new download starts from an empty update directory: an APK left
-		// from an earlier attempt (not installed, refused, or failed) and
-		// any partial file go before the current release is fetched.
-		if err := clearUpdatesDir(dir); err != nil {
-			c.Post(func() { u.finishDownload(err, dest) })
-			return
-		}
-		lastPercent := -1
-		progress := func(done, total int64) {
-			ratio := float32(0)
-			if total > 0 {
-				ratio = float32(done) / float32(total)
-			}
-			percent := int(ratio * 100)
-			if percent == lastPercent {
-				return
-			}
-			lastPercent = percent
-			c.Post(func() {
-				if u.downloading {
-					u.progress.Set(ratio)
-				}
-			})
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 		defer cancel()
-		err := client.Download(ctx, rel, dest, progress)
+		var (
+			rel  canary.Release
+			dest string
+			err  error
+		)
+		for attempt := 0; attempt < 2; attempt++ {
+			latest, lerr := client.Latest(ctx)
+			if lerr != nil {
+				err = lerr
+				break
+			}
+			if attempt > 0 &&
+				latest.Version == rel.Version &&
+				latest.APKName == rel.APKName &&
+				latest.Digest == rel.Digest {
+				// The release did not change; keep the first failure and
+				// let the user retry instead of looping on the same URL.
+				break
+			}
+			rel = latest
+			dest = filepath.Join(dir, rel.APKName)
+			attemptRel := rel
+			c.Post(func() {
+				if !u.downloading {
+					return
+				}
+				u.release = attemptRel
+				u.latestVersion.Set(attemptRel.Version)
+				u.progress.Set(0)
+			})
+			if err = os.MkdirAll(dir, 0o755); err != nil {
+				break
+			}
+			// A new download starts from an empty update directory: an APK
+			// left from an earlier attempt and any partial file go before
+			// the current release is fetched.
+			if err = clearUpdatesDir(dir); err != nil {
+				break
+			}
+			lastPercent := -1
+			progress := func(done, total int64) {
+				ratio := float32(0)
+				if total > 0 {
+					ratio = float32(done) / float32(total)
+				}
+				percent := int(ratio * 100)
+				if percent == lastPercent {
+					return
+				}
+				lastPercent = percent
+				c.Post(func() {
+					if u.downloading {
+						u.progress.Set(ratio)
+					}
+				})
+			}
+			err = client.Download(ctx, rel, dest, progress)
+			if err == nil || ctx.Err() != nil {
+				break
+			}
+		}
 		c.Post(func() { u.finishDownload(err, dest) })
 	}()
 }
