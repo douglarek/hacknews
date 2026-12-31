@@ -249,7 +249,12 @@ func (d *storyDetail) commentBody(n *commentNode) {
 			})
 		})
 		body.Selectable()
-		if tr.phase == translationFailed {
+		ui.Watch(func() bool { return d.commentAutoPending(n, c.Locale()) }, func(pending, _ bool) {
+			if pending {
+				d.autoTranslateComment(n)
+			}
+		})
+		if tr.phase == translationFailed && !tr.automatic {
 			translationFailureRow(func() { d.commentTranslationAction(n) })
 		}
 	}

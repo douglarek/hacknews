@@ -47,8 +47,13 @@ type translationState struct {
 	fingerprint     string
 	translations    []string
 	showingOriginal bool
-	segments        int
-	request         uint64
+	// automatic marks a translation started by the auto setting, so its
+	// failure stays quiet. autoSuppressed remembers the reader chose the
+	// original, and keeps automatic translation from taking it back.
+	automatic      bool
+	autoSuppressed bool
+	segments       int
+	request        uint64
 }
 
 // translationDocument is the translatable content of one story or comment.
@@ -240,9 +245,15 @@ type translationView struct {
 	target          string
 	fingerprint     string
 	showingOriginal bool
-	canTranslate    bool
-	title           string
-	blocks          []hnhtml.Block
+	// needsTranslation is false when the text's writing system matches the
+	// target language, so automatic translation leaves it alone.
+	needsTranslation bool
+	// automatic says the current translation was started by the auto
+	// setting; its failure does not show the error row.
+	automatic    bool
+	canTranslate bool
+	title        string
+	blocks       []hnhtml.Block
 }
 
 func (t *translationState) view(doc translationDocument, locale, originalTitle string) translationView {
@@ -254,12 +265,14 @@ func (t *translationState) view(doc translationDocument, locale, originalTitle s
 		phase = translationIdle
 	}
 	view := translationView{
-		phase:        phase,
-		target:       target,
-		fingerprint:  fingerprint,
-		canTranslate: len(segments) > 0,
-		title:        originalTitle,
-		blocks:       doc.blocks,
+		phase:            phase,
+		target:           target,
+		fingerprint:      fingerprint,
+		canTranslate:     len(segments) > 0,
+		needsTranslation: translate.NeedsTranslation(target, segments),
+		automatic:        t.automatic,
+		title:            originalTitle,
+		blocks:           doc.blocks,
 	}
 	if phase == translationReady {
 		view.showingOriginal = t.showingOriginal
@@ -278,6 +291,74 @@ func (d *storyDetail) storyTranslationView(story hn.Item, locale string) transla
 
 func (d *storyDetail) commentTranslationView(n *commentNode, locale string) translationView {
 	return n.translation.view(translationDocument{blocks: n.blocks}, locale, "")
+}
+
+// storyAutoPending reports whether automatic translation should start for the
+// story now. It is read by a Watch, so a change to the setting, the story's
+// text or the interface language changes the answer.
+func (d *storyDetail) storyAutoPending(c *ui.Context) bool {
+	if d == nil || d.app == nil || d.app.autoTranslate == nil {
+		return false
+	}
+	mode := d.app.autoTranslate.Get()
+	d.translationRev.Get()
+	story := d.story.Get()
+	locale := c.Locale()
+	if mode < autoTranslateStory || d.app.translator == nil {
+		return false
+	}
+	view := d.storyTranslationView(story, locale)
+	return view.phase == translationIdle && view.needsTranslation && !d.translation.autoSuppressed
+}
+
+// commentAutoPending reports whether automatic translation should start for a
+// mounted comment now. Comments only mount as they come near the screen, so
+// this never translates an entire thread up front.
+func (d *storyDetail) commentAutoPending(n *commentNode, locale string) bool {
+	if d == nil || d.app == nil || d.app.autoTranslate == nil || n == nil {
+		return false
+	}
+	mode := d.app.autoTranslate.Get()
+	n.rev.Get()
+	if mode != autoTranslateAll || d.app.translator == nil {
+		return false
+	}
+	if n.local || n.item.Deleted || n.item.Dead {
+		return false
+	}
+	view := d.commentTranslationView(n, locale)
+	return view.phase == translationIdle && view.needsTranslation && !n.translation.autoSuppressed
+}
+
+func (d *storyDetail) autoTranslateStory() {
+	if d == nil || d.app == nil || d.app.autoTranslate == nil || d.app.translator == nil {
+		return
+	}
+	if d.app.autoTranslate.Get() < autoTranslateStory {
+		return
+	}
+	c := ui.Current()
+	story := d.story.Peek()
+	view := d.storyTranslationView(story, c.Locale())
+	if view.phase != translationIdle || !view.needsTranslation || d.translation.autoSuppressed {
+		return
+	}
+	d.startStoryTranslation(view, true)
+}
+
+func (d *storyDetail) autoTranslateComment(n *commentNode) {
+	if d == nil || d.app == nil || d.app.autoTranslate == nil || d.app.translator == nil || n == nil {
+		return
+	}
+	if d.app.autoTranslate.Get() != autoTranslateAll {
+		return
+	}
+	view := d.commentTranslationView(n, ui.Current().Locale())
+	if view.phase != translationIdle || !view.needsTranslation || n.translation.autoSuppressed ||
+		n.local || n.item.Deleted || n.item.Dead {
+		return
+	}
+	d.startCommentTranslation(n, view, true)
 }
 
 // beginTranslationPage gives one mounted page a request context. A view that
@@ -312,13 +393,14 @@ func (d *storyDetail) storyTranslationAction() {
 	}
 	if view.phase == translationReady {
 		d.translation.showingOriginal = !view.showingOriginal
+		d.translation.autoSuppressed = d.translation.showingOriginal
 		d.bumpStoryTranslation()
 		return
 	}
-	d.startStoryTranslation(view)
+	d.startStoryTranslation(view, false)
 }
 
-func (d *storyDetail) startStoryTranslation(view translationView) {
+func (d *storyDetail) startStoryTranslation(view translationView, automatic bool) {
 	story := d.story.Peek()
 	segments := storyTranslationDocument(story).segments()
 	if len(segments) == 0 {
@@ -331,6 +413,7 @@ func (d *storyDetail) startStoryTranslation(view translationView) {
 		fingerprint: view.fingerprint,
 		segments:    len(segments),
 		request:     request,
+		automatic:   automatic,
 	}
 	d.bumpStoryTranslation()
 	c := ui.Current()
@@ -384,13 +467,14 @@ func (d *storyDetail) commentTranslationAction(n *commentNode) {
 	}
 	if view.phase == translationReady {
 		n.translation.showingOriginal = !view.showingOriginal
+		n.translation.autoSuppressed = n.translation.showingOriginal
 		n.rev.Set(n.rev.Peek() + 1)
 		return
 	}
-	d.startCommentTranslation(n, view)
+	d.startCommentTranslation(n, view, false)
 }
 
-func (d *storyDetail) startCommentTranslation(n *commentNode, view translationView) {
+func (d *storyDetail) startCommentTranslation(n *commentNode, view translationView, automatic bool) {
 	segments := translationDocument{blocks: n.blocks}.segments()
 	if len(segments) == 0 {
 		return
@@ -402,6 +486,7 @@ func (d *storyDetail) startCommentTranslation(n *commentNode, view translationVi
 		fingerprint: view.fingerprint,
 		segments:    len(segments),
 		request:     request,
+		automatic:   automatic,
 	}
 	n.rev.Set(n.rev.Peek() + 1)
 	c := ui.Current()

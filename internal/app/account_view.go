@@ -55,6 +55,8 @@ func (a *App) accountPage(r *ui.Route) {
 					})
 					separator()
 					a.accountLinkSetting(c)
+					separator()
+					a.accountAutoTranslateSetting(c)
 					if a.updates != nil && a.updates.available() {
 						separator()
 						a.accountUpdateSection(c)
@@ -221,6 +223,70 @@ func (a *App) accountLinkSetting(c *ui.Context) {
 				return locales.SettingsLinksInAppHint()
 			}
 			return locales.SettingsLinksSystemHint()
+		}).Style(
+			s.FontSize(12),
+			s.TextColor(s.Palette.TextMuted),
+			s.LineHeight(1.35),
+		)
+	})
+}
+
+func (a *App) accountAutoTranslateSetting(c *ui.Context) {
+	saved := false
+	ui.Watch(a.autoTranslate.Get, func(mode, _ int) {
+		if !saved {
+			saved = true
+			return
+		}
+		if a.saveAutoTranslate == nil {
+			return
+		}
+		if err := a.saveAutoTranslate(mode); err != nil {
+			appToast(c, toastKindError, locales.SettingsSaveFailed())
+		}
+	})
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Text(locales.SettingsAutoTranslate()).Style(
+			s.FontSize(14),
+			s.FontWeight(s.Semibold),
+		)
+		choice := ui.SegmentedBase(a.autoTranslate)
+		choice.Group.Label(locales.SettingsAutoTranslate()).Style(settingsTrackStyle).Children(func() {
+			for _, option := range []struct {
+				label string
+				mode  int
+			}{
+				{locales.SettingsAutoTranslateOff(), autoTranslateOff},
+				{locales.SettingsAutoTranslateStory(), autoTranslateStory},
+				{locales.SettingsAutoTranslateAll(), autoTranslateAll},
+			} {
+				option := option
+				choice.Segment().Label(option.label).Style(settingsOptionStyle).Children(func() {
+					ui.Show(func() bool { return a.autoTranslate.Get() == option.mode }, func() {
+						ui.Icon(iconCheck).Style(s.Width(16), s.Height(16), s.TextColor(brand), s.NoShrink(true))
+					})
+					ui.Text(option.label).Style(
+						s.FontSize(14),
+						s.NoWrap(true),
+						s.Dynamic(func() s.Attr {
+							if a.autoTranslate.Get() == option.mode {
+								return s.FontWeight(s.Semibold)
+							}
+							return s.FontWeight(s.Medium)
+						}),
+					)
+				})
+			}
+		})
+		ui.Text(func() string {
+			switch a.autoTranslate.Get() {
+			case autoTranslateStory:
+				return locales.SettingsAutoTranslateStoryHint()
+			case autoTranslateAll:
+				return locales.SettingsAutoTranslateAllHint()
+			default:
+				return locales.SettingsAutoTranslateOffHint()
+			}
 		}).Style(
 			s.FontSize(12),
 			s.TextColor(s.Palette.TextMuted),

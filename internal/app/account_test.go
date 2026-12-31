@@ -233,6 +233,74 @@ func TestLinkModeSettingValues(t *testing.T) {
 	}
 }
 
+func TestAccountAutoTranslateSetting(t *testing.T) {
+	a, _, _, _ := shellFixture(t)
+	var saved []int
+	a.saveAutoTranslate = func(mode int) error {
+		saved = append(saved, mode)
+		return nil
+	}
+	tt := newShellTester(t, a, 900)
+	openAccountPage(t, tt)
+	waitFor(t, tt, "signed out account page", func() bool {
+		return a.account.state.Peek().kind == accountSignedOut
+	})
+
+	if a.autoTranslate.Peek() != autoTranslateOff {
+		t.Fatalf("default auto-translate mode = %d, want off", a.autoTranslate.Peek())
+	}
+	if !tt.Checked(locales.SettingsAutoTranslateOff()) ||
+		tt.Checked(locales.SettingsAutoTranslateStory()) ||
+		tt.Checked(locales.SettingsAutoTranslateAll()) {
+		t.Errorf("auto-translate segments are not showing off: %v", tt.Texts())
+	}
+	if !tt.HasText(locales.SettingsAutoTranslateOffHint()) {
+		t.Errorf("off auto-translate hint is missing: %v", tt.Texts())
+	}
+
+	if err := tt.Click(locales.SettingsAutoTranslateStory()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "auto-translate story mode", func() bool {
+		return a.autoTranslate.Peek() == autoTranslateStory &&
+			tt.HasText(locales.SettingsAutoTranslateStoryHint())
+	})
+	if !tt.Checked(locales.SettingsAutoTranslateStory()) || tt.Checked(locales.SettingsAutoTranslateOff()) {
+		t.Errorf("auto-translate segments are not showing story mode: %v", tt.Texts())
+	}
+	if len(saved) != 1 || saved[0] != autoTranslateStory {
+		t.Errorf("saved auto-translate modes = %v, want [%d]", saved, autoTranslateStory)
+	}
+
+	if err := tt.Click(locales.SettingsAutoTranslateAll()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "auto-translate all mode", func() bool {
+		return a.autoTranslate.Peek() == autoTranslateAll &&
+			tt.HasText(locales.SettingsAutoTranslateAllHint())
+	})
+	if len(saved) != 2 || saved[1] != autoTranslateAll {
+		t.Errorf("saved auto-translate modes = %v, want [%d %d]", saved, autoTranslateStory, autoTranslateAll)
+	}
+
+	if err := tt.Click(locales.SettingsAutoTranslateOff()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "auto-translate off again", func() bool {
+		return a.autoTranslate.Peek() == autoTranslateOff &&
+			tt.HasText(locales.SettingsAutoTranslateOffHint())
+	})
+	if len(saved) != 3 || saved[2] != autoTranslateOff {
+		t.Errorf("saved auto-translate modes = %v, want [%d %d %d]", saved, autoTranslateStory, autoTranslateAll, autoTranslateOff)
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read outside bindings: %v", u)
+	}
+	if e := tt.StaticEffects(); len(e) > 0 {
+		t.Errorf("effects that read no signal: %v", e)
+	}
+}
+
 func TestAccountRechecksWhenReturningFromSignIn(t *testing.T) {
 	a, _, _, _ := shellFixture(t)
 	session := accountSessionOf(t, a)
