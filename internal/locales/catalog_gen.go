@@ -1034,6 +1034,18 @@ func (msgs Messages) SettingsUpdateInstalling() string {
 	return Catalog.Format(msgs.locale, "settingsUpdateInstalling", nil)
 }
 
+// SettingsUpdateInstalled says "Update installed. Restart Hacknews to use the new version."
+// in the language the app shows.
+func SettingsUpdateInstalled() string {
+	return Catalog.Say("settingsUpdateInstalled", nil)
+}
+
+// SettingsUpdateInstalled says "Update installed. Restart Hacknews to use the new version."
+// in the language of msgs.
+func (msgs Messages) SettingsUpdateInstalled() string {
+	return Catalog.Format(msgs.locale, "settingsUpdateInstalled", nil)
+}
+
 // SettingsUpdateFailedCheck says "Couldn't check for updates. Check your connection and try again."
 // in the language the app shows.
 func SettingsUpdateFailedCheck() string {
@@ -1070,13 +1082,13 @@ func (msgs Messages) SettingsUpdateFailedChecksum() string {
 	return Catalog.Format(msgs.locale, "settingsUpdateFailedChecksum", nil)
 }
 
-// SettingsUpdateFailedInstall says "Couldn't open the system installer."
+// SettingsUpdateFailedInstall says "The update wasn't installed. Try again."
 // in the language the app shows.
 func SettingsUpdateFailedInstall() string {
 	return Catalog.Say("settingsUpdateFailedInstall", nil)
 }
 
-// SettingsUpdateFailedInstall says "Couldn't open the system installer."
+// SettingsUpdateFailedInstall says "The update wasn't installed. Try again."
 // in the language of msgs.
 func (msgs Messages) SettingsUpdateFailedInstall() string {
 	return Catalog.Format(msgs.locale, "settingsUpdateFailedInstall", nil)

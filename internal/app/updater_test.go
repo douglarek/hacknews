@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -87,6 +88,7 @@ type fakeUpdateInstaller struct {
 	installErr error
 	opened     int
 	installed  []string
+	statusFn   func(ok bool, message string)
 }
 
 func (f *fakeUpdateInstaller) CanInstall() (bool, error) {
@@ -110,6 +112,31 @@ func (f *fakeUpdateInstaller) Install(path string) error {
 	}
 	f.installed = append(f.installed, path)
 	return nil
+}
+
+func (f *fakeUpdateInstaller) OnInstallStatus(fn func(ok bool, message string)) io.Closer {
+	f.mu.Lock()
+	f.statusFn = fn
+	f.mu.Unlock()
+	return closerFunc(func() error {
+		f.mu.Lock()
+		f.statusFn = nil
+		f.mu.Unlock()
+		return nil
+	})
+}
+
+type closerFunc func() error
+
+func (f closerFunc) Close() error { return f() }
+
+func (f *fakeUpdateInstaller) emitStatus(ok bool, message string) {
+	f.mu.Lock()
+	fn := f.statusFn
+	f.mu.Unlock()
+	if fn != nil {
+		fn(ok, message)
+	}
 }
 
 func (f *fakeUpdateInstaller) setCan(can bool) {
@@ -255,6 +282,78 @@ func TestAccountDownloadsAndInstallsUpdate(t *testing.T) {
 	}
 	if latest, download := client.calls(); latest != 1 || download != 1 {
 		t.Errorf("update calls = latest %d download %d, want 1/1", latest, download)
+	}
+}
+
+func TestAccountHandlesInstallStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		ok        bool
+		wantPhase updatePhase
+		wantText  string
+	}{
+		{
+			name:      "success",
+			ok:        true,
+			wantPhase: updateInstalled,
+			wantText:  locales.SettingsUpdateInstalled(),
+		},
+		{
+			name:      "failure",
+			ok:        false,
+			wantPhase: updateFailed,
+			wantText:  locales.SettingsUpdateFailedInstall(),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _, _, _ := shellFixture(t)
+			release := canary.Release{
+				Version: newerTestVersion,
+				APKName: "hacknews-" + newerTestVersion + ".apk",
+			}
+			client := &fakeUpdateClient{release: release, content: []byte("the canary apk")}
+			installer := &fakeUpdateInstaller{can: true}
+			u := withTestUpdater(t, a, client, installer, currentTestVersion)
+			tt := openSettingsForUpdater(t, a)
+
+			if err := tt.Click(locales.SettingsUpdateCheck()); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, tt, "new canary build offered", func() bool {
+				return a.updates.phase.Peek() == updateAvailable
+			})
+			if err := tt.Click(locales.SettingsUpdateDownload()); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, tt, "update downloaded", func() bool {
+				return a.updates.phase.Peek() == updateReady
+			})
+			if err := tt.Click(locales.SettingsUpdateInstall()); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, tt, "install session committed", func() bool {
+				return a.updates.phase.Peek() == updateInstalling
+			})
+			apkPath := filepath.Join(u.updateDir, release.APKName)
+
+			installer.emitStatus(tc.ok, "installer result")
+			waitFor(t, tt, "install status applied", func() bool {
+				return a.updates.phase.Peek() == tc.wantPhase && tt.HasText(tc.wantText)
+			})
+			if tc.ok {
+				if u.apkPath != "" {
+					t.Errorf("apkPath after success = %q, want empty", u.apkPath)
+				}
+				if _, ok := tt.AccessNamed(locales.SettingsUpdateInstall()); ok {
+					t.Errorf("install button still shown after success: %v", tt.AccessAll())
+				}
+			} else {
+				if u.apkPath != apkPath {
+					t.Errorf("apkPath after failure = %q, want %q", u.apkPath, apkPath)
+				}
+				waitAccessNamed(t, tt, locales.SettingsUpdateInstall())
+			}
+		})
 	}
 }
 
