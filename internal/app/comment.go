@@ -249,14 +249,7 @@ func (d *storyDetail) commentBody(n *commentNode) {
 			})
 		})
 		body.Selectable()
-		switch tr.phase {
-		case translationReady:
-			translationNote(
-				translationNoteText(tr.sourceLanguage, tr.showingOriginal),
-				translationNoteAction(tr.showingOriginal),
-				func() { d.commentTranslationAction(n) },
-			)
-		case translationFailed:
+		if tr.phase == translationFailed {
 			translationFailureRow(func() { d.commentTranslationAction(n) })
 		}
 	}

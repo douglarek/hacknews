@@ -1262,42 +1262,6 @@ func (msgs Messages) TranslationRetry() string {
 	return Catalog.Format(msgs.locale, "translationRetry", nil)
 }
 
-// TranslationDone says "Translated"
-// in the language the app shows.
-func TranslationDone() string {
-	return Catalog.Say("translationDone", nil)
-}
-
-// TranslationDone says "Translated"
-// in the language of msgs.
-func (msgs Messages) TranslationDone() string {
-	return Catalog.Format(msgs.locale, "translationDone", nil)
-}
-
-// TranslationFrom says "Translated from {language}"
-// in the language the app shows.
-func TranslationFrom(language string) string {
-	return Catalog.Say("translationFrom", map[string]any{"language": language})
-}
-
-// TranslationFrom says "Translated from {language}"
-// in the language of msgs.
-func (msgs Messages) TranslationFrom(language string) string {
-	return Catalog.Format(msgs.locale, "translationFrom", map[string]any{"language": language})
-}
-
-// TranslationOriginal says "Showing original"
-// in the language the app shows.
-func TranslationOriginal() string {
-	return Catalog.Say("translationOriginal", nil)
-}
-
-// TranslationOriginal says "Showing original"
-// in the language of msgs.
-func (msgs Messages) TranslationOriginal() string {
-	return Catalog.Format(msgs.locale, "translationOriginal", nil)
-}
-
 // TranslationShowOriginal says "Show original"
 // in the language the app shows.
 func TranslationShowOriginal() string {
@@ -1332,30 +1296,6 @@ func TranslationFailed() string {
 // in the language of msgs.
 func (msgs Messages) TranslationFailed() string {
 	return Catalog.Format(msgs.locale, "translationFailed", nil)
-}
-
-// TranslationLanguageEnglish says "English"
-// in the language the app shows.
-func TranslationLanguageEnglish() string {
-	return Catalog.Say("translationLanguageEnglish", nil)
-}
-
-// TranslationLanguageEnglish says "English"
-// in the language of msgs.
-func (msgs Messages) TranslationLanguageEnglish() string {
-	return Catalog.Format(msgs.locale, "translationLanguageEnglish", nil)
-}
-
-// TranslationLanguageChinese says "Chinese"
-// in the language the app shows.
-func TranslationLanguageChinese() string {
-	return Catalog.Say("translationLanguageChinese", nil)
-}
-
-// TranslationLanguageChinese says "Chinese"
-// in the language of msgs.
-func (msgs Messages) TranslationLanguageChinese() string {
-	return Catalog.Format(msgs.locale, "translationLanguageChinese", nil)
 }
 
 // ActionClose says "Close"

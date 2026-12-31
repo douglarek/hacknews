@@ -170,7 +170,8 @@ func TestStoryTranslationSwitchesBetweenTranslationAndOriginal(t *testing.T) {
 		return d.translation.phase == translationReady &&
 			tt.HasText("译 "+story.Title) &&
 			tt.HasText("译 This is the story's") &&
-			tt.HasText(locales.TranslationFrom(locales.TranslationLanguageEnglish()))
+			!tt.HasText("已翻译自") &&
+			!tt.HasText("正在显示原文")
 	})
 	calls, seen, targets := fake.snapshot()
 	if calls != 1 {
@@ -198,7 +199,7 @@ func TestStoryTranslationSwitchesBetweenTranslationAndOriginal(t *testing.T) {
 		return d.translation.showingOriginal &&
 			tt.HasText(story.Title) &&
 			!tt.HasText("译 "+story.Title) &&
-			tt.HasText(locales.TranslationOriginal()) &&
+			!tt.HasText("正在显示原文") &&
 			tt.HasText(locales.TranslationShowTranslation())
 	})
 	if calls, _, _ := fake.snapshot(); calls != 1 {
@@ -248,7 +249,8 @@ func TestCommentTranslationShowsOriginalWhileLoadingAndRetries(t *testing.T) {
 	waitFor(t, tt, "comment translation", func() bool {
 		return n.translation.phase == translationReady &&
 			tt.HasText("译 Root one with") &&
-			tt.HasText(locales.TranslationFrom(locales.TranslationLanguageEnglish()))
+			!tt.HasText("已翻译自") &&
+			!tt.HasText("正在显示原文")
 	})
 	// Code is never sent, so it stays exactly as written in both views.
 	if !tt.HasText("go test ./...") || !tt.HasText("inline()") {
@@ -262,7 +264,9 @@ func TestCommentTranslationShowsOriginalWhileLoadingAndRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, "original comment", func() bool {
-		return n.translation.showingOriginal && !tt.HasText("译 ")
+		return n.translation.showingOriginal &&
+			!tt.HasText("译 ") &&
+			!tt.HasText("正在显示原文")
 	})
 	if calls, _, _ := fake.snapshot(); calls != 1 {
 		t.Errorf("showing the original made %d translation calls, want 1", calls)

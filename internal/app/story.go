@@ -346,13 +346,6 @@ func storyHeaderBody(d *storyDetail, now time.Time, c *ui.Context) {
 			title = locales.FeedUntitled()
 		}
 		ui.Text(title).Style(largeTitleText)
-		if tr.phase == translationReady {
-			translationNote(
-				translationNoteText(tr.sourceLanguage, tr.showingOriginal),
-				translationNoteAction(tr.showingOriginal),
-				d.storyTranslationAction,
-			)
-		}
 
 		if domain := story.Domain(); domain != "" {
 			ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
