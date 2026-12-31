@@ -97,7 +97,11 @@ func TestCommentReplyPostsAndRefreshesThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, "posted reply in the refreshed thread", func() bool {
-		return tt.HasText("A test reply") && !d.composer.open.Peek()
+		// The text appears as soon as the optimistic row is inserted; the
+		// compensation goroutine then polls the read API and refreshes the
+		// story. Wait for that poll before asserting it happened.
+		return tt.HasText("A test reply") && !d.composer.open.Peek() &&
+			api.freshItemCallCount(story.ID) > 0
 	})
 	calls := session.postCommentSnapshot()
 	if len(calls) != 1 {
