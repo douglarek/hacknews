@@ -54,6 +54,7 @@ type linkedStory struct {
 
 	itemID    int // the item named by the link
 	commentID int // the thread the link anchors, 0 for none
+	anchor    int // the comment a full discussion should bring into view
 
 	status  *ui.Signal[linkedStatus]
 	missing bool
@@ -62,7 +63,7 @@ type linkedStory struct {
 	detail  *storyDetail
 }
 
-func newLinkedStory(a *App, c *ui.Context, itemID, commentID int) *linkedStory {
+func newLinkedStory(a *App, c *ui.Context, itemID, commentID, anchor int) *linkedStory {
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &linkedStory{
 		app:       a,
@@ -71,6 +72,7 @@ func newLinkedStory(a *App, c *ui.Context, itemID, commentID int) *linkedStory {
 		cancel:    cancel,
 		itemID:    itemID,
 		commentID: commentID,
+		anchor:    anchor,
 		status:    ui.NewSignal(linkedLoading),
 	}
 	l.fetch()
@@ -183,6 +185,7 @@ func (l *linkedStory) apply(root hn.Item, target int, focused, missing bool, err
 			d.focused = true
 		} else {
 			d.roots = root.Kids
+			d.anchor = l.anchor
 		}
 		l.focused = focused
 		l.detail = d
@@ -215,8 +218,8 @@ func (l *linkedStory) title() string {
 // linkedStoryPage shows an item link that is not one of the feed's stories
 // yet: a skeleton while the item loads, its discussion once it arrives, or
 // why it is not there with a way to try again.
-func (a *App) linkedStoryPage(r *ui.Route, itemID, commentID int) {
-	l := newLinkedStory(a, ui.Current(), itemID, commentID)
+func (a *App) linkedStoryPage(r *ui.Route, itemID, commentID, anchor int) {
+	l := newLinkedStory(a, ui.Current(), itemID, commentID, anchor)
 	a.storyBrowserBack(r)
 	ui.OnCleanup(l.close)
 	r.Title(a.titleWithBrowser(l.title))

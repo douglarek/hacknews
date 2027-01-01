@@ -617,3 +617,62 @@ func TestAccountSubmissionsStoryDeleteUnavailable(t *testing.T) {
 		t.Errorf("DeleteStory calls = %+v, want none", calls)
 	}
 }
+
+// TestFavoriteCommentFullDiscussionLandsOnComment follows a favorite
+// comment into its Focus page and then opens the whole discussion. The
+// full discussion must load the deep branch and land on that comment
+// instead of starting at the story header.
+func TestFavoriteCommentFullDiscussionLandsOnComment(t *testing.T) {
+	a, _, story, _ := shellFixture(t)
+	session := accountSessionOf(t, a)
+	session.signIn("alice")
+	item := hnweb.ActivityItem{
+		ID:         1111111,
+		Comment:    true,
+		By:         "ivan",
+		Time:       testNow.Add(-3 * time.Hour).Unix(),
+		Text:       "<p>Level seven reply.</p>",
+		StoryID:    story.ID,
+		StoryTitle: story.Title,
+	}
+	session.serveActivity(func(_ context.Context, _ []*http.Cookie, _ string, req hnweb.ActivityRequest) (hnweb.ActivityPage, error) {
+		if req.Kind != hnweb.ActivityFavorites {
+			t.Errorf("request = %+v, want favorites", req)
+		}
+		if req.Comments {
+			return hnweb.ActivityPage{Items: []hnweb.ActivityItem{item}}, nil
+		}
+		return hnweb.ActivityPage{Items: []hnweb.ActivityItem{activityItemOfStory(story)}}, nil
+	})
+	tt := newShellTester(t, a, 900)
+	openAccountPage(t, tt)
+	waitFor(t, tt, "signed-in account", func() bool { return tt.HasText(locales.AccountActivityTitle()) })
+	if err := tt.Click(locales.AccountFavorites()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "favorites list", func() bool { return tt.HasText(story.Title) })
+	if err := tt.Click(locales.AccountComments()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "favorite comments", func() bool { return tt.HasText("Level seven reply.") })
+	if err := tt.Click(activityCommentLabel(item, story.Title)); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "favorite comment thread", func() bool {
+		return tt.HasText(locales.StoryWindowThread()) && tt.HasText("Level seven reply.")
+	})
+	if err := tt.Click(locales.ActionViewFullDiscussion()); err != nil {
+		t.Fatal(err)
+	}
+	settleRoute(tt)
+	waitFor(t, tt, "full discussion at the favorite comment", func() bool {
+		return tt.HasText(locales.StoryWindowDiscussion()) &&
+			tt.HasText("Level seven reply.") &&
+			!tt.HasText(story.Title)
+	})
+	if tt.HasText(locales.StoryWindowThread()) || tt.HasText(locales.StoryFocusKicker()) {
+		t.Errorf("full discussion still shows the Focus page chrome: %v", tt.Texts())
+	}
+}

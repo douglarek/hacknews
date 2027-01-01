@@ -439,3 +439,21 @@ func TestBackToTopButton(t *testing.T) {
 		})
 	}
 }
+
+// TestStoryAnchorRevealsRootBeyondFirstBatch opens a full discussion with
+// a comment anchor on a root the first batch has not shown yet.
+func TestStoryAnchorRevealsRootBeyondFirstBatch(t *testing.T) {
+	story, items := threadFixture()
+	api := newFakeAPI()
+	api.addItems(sliceValues(items)...)
+	a := newTestApp(api)
+	d := newStoryDetailForTest(a, story, 0)
+	d.anchor = 9
+	tt := newStoryTester(t, d, 900)
+	waitFor(t, tt, "anchored root comment", func() bool {
+		return d.anchorTarget == 0 && d.jumpTo.Peek() == 0 && tt.HasText("Root nine text.")
+	})
+	if tt.HasText(story.Title) {
+		t.Errorf("the story header is still on screen after jumping to the comment: %v", tt.Texts())
+	}
+}

@@ -42,6 +42,14 @@ type storyDetail struct {
 
 	focusRootID int
 	focused     bool
+	// anchor is a comment the open full discussion should reveal and
+	// glide to. A Focus page hands over the comment it was focused on.
+	anchor int
+	// anchorTarget is the comment the list is still taking into view.
+	// AfterFrame retries the glide until its row is actually visible, so a
+	// row added above it while the list lays out cannot leave it offscreen.
+	anchorTarget int
+	anchorTries  int
 
 	store *threadStore
 
@@ -244,6 +252,7 @@ func (a *App) storyView(d *storyDetail) {
 		list.Scrollbars(false)
 		list.TrackScroll(d.scroll)
 		list.PullToRefresh(d.refreshing, func() { d.refresh() })
+		ui.AfterFrame(func() { d.followAnchor(list) })
 		ui.Watch(func() int {
 			target := d.jumpTo.Get()
 			if target == 0 {
@@ -288,6 +297,114 @@ func (a *App) storyView(d *storyDetail) {
 		d.commentComposerSheet(c)
 		d.commentDeleteSheet(c)
 	})
+	if d.anchor > 0 {
+		d.locateAnchor(d.anchor)
+	}
+}
+
+// locateAnchor opens the branch of a comment the route asked to show and
+// glides the list to it. A comment reached from My Activity or a permalink
+// can sit under branches the full discussion has not loaded; walking its
+// parents through the API finds the path without opening every sibling.
+func (d *storyDetail) locateAnchor(id int) {
+	store := d.store
+	if store == nil || id <= 0 {
+		return
+	}
+	d.anchor = 0
+	if store.reveal(id) {
+		d.anchorTarget = id
+		d.anchorTries = 0
+		return
+	}
+	ctx := d.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	storyID := d.story.Peek().ID
+	go func() {
+		items, ok := commentPath(ctx, d.app.api, storyID, id)
+		if !ok {
+			return
+		}
+		store.c.Post(func() {
+			if store.closed {
+				return
+			}
+			if !store.showPath(items) {
+				return
+			}
+			d.anchorTarget = id
+			d.anchorTries = 0
+		})
+	}()
+}
+
+// anchorMaxTries bounds how often the anchor glide is retried when a row
+// above it keeps moving it while the list lays out.
+const anchorMaxTries = 5
+
+// followAnchor takes a requested comment into view once the list has laid
+// its rows out. It runs after each frame: the glide starts from the rows
+// that were just laid out, and repeats after the glide ends if a row
+// inserted above the target still left it offscreen.
+func (d *storyDetail) followAnchor(list *ui.ListElement[storyRow, string]) {
+	store := d.store
+	if store == nil || store.closed || d.anchorTarget == 0 {
+		return
+	}
+	index := -1
+	for i, r := range store.rows.Peek() {
+		if r.Kind == threadRowComment && r.ID == d.anchorTarget {
+			index = i + 1
+			break
+		}
+	}
+	if index < 0 {
+		d.anchorTarget = 0
+		return
+	}
+	if d.scroll != nil && d.scroll.Scrolling() {
+		return
+	}
+	if d.anchorTries > 0 {
+		first, last := list.Visible()
+		if first <= index && index <= last {
+			d.anchorTarget = 0
+			return
+		}
+		if d.anchorTries >= anchorMaxTries {
+			d.anchorTarget = 0
+			return
+		}
+	}
+	d.anchorTries++
+	list.ScrollTo(index, s.Start, ui.Smooth)
+}
+
+// commentPath walks from a comment up to its story through parent ids and
+// returns the items from the top-level comment down to the target. It
+// reports false when the comment is not under that story.
+func commentPath(ctx context.Context, api API, storyID, id int) ([]hn.Item, bool) {
+	path := make([]hn.Item, 0, 8)
+	seen := make(map[int]bool, 8)
+	for cur := id; cur > 0 && !seen[cur] && len(path) <= linkedParentLimit; {
+		seen[cur] = true
+		it, err := api.Item(ctx, cur)
+		if err != nil {
+			return nil, false
+		}
+		path = append(path, it)
+		if it.Parent == storyID {
+			slices.Reverse(path)
+			return path, true
+		}
+		if it.Parent <= 0 || it.Parent == it.ID {
+			return nil, false
+		}
+		cur = it.Parent
+	}
+	return nil, false
 }
 
 func storyHeader(d *storyDetail, now time.Time) {

@@ -3,6 +3,7 @@ package app
 import (
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/douglarek/hacknews/internal/hnweb"
 	"github.com/douglarek/hacknews/internal/locales"
@@ -277,7 +278,7 @@ func (a *App) storyPage(r *ui.Route, storyID, commentID int) {
 	}
 	route, ok := a.stories[storyID]
 	if !ok {
-		a.linkedStoryPage(r, storyID, commentID)
+		a.linkedStoryPage(r, storyID, commentID, routeAnchor(r, commentID))
 		return
 	}
 	a.storyBrowserBack(r)
@@ -293,8 +294,22 @@ func (a *App) storyPage(r *ui.Route, storyID, commentID int) {
 		d.focused = true
 	} else {
 		d.roots = route.story.Kids
+		d.anchor = routeAnchor(r, commentID)
 	}
 	a.storyPageWithTopBar(title, func() { storyTopBarActions(d) }, func() { a.storyView(d) })
+}
+
+// routeAnchor is the comment a full discussion route asks to bring into
+// view. A Focus route names its comment in the path instead.
+func routeAnchor(r *ui.Route, commentID int) int {
+	if r == nil || commentID > 0 {
+		return 0
+	}
+	id, err := strconv.Atoi(ui.Untrack(func() string { return r.Query("comment") }))
+	if err != nil || id <= 0 {
+		return 0
+	}
+	return id
 }
 
 // openFullStory takes a Focus page to the whole discussion. When the
@@ -302,18 +317,25 @@ func (a *App) storyPage(r *ui.Route, storyID, commentID int) {
 // Focus opened inside a story, going back reuses that page and its
 // scroll and comment state. A Focus opened from My Activity or a comment
 // link has no story below it, so the story is opened and remembered for
-// its root comments and for Focus pages opened from it.
+// its root comments and for Focus pages opened from it, anchored at the
+// focused comment so the reader lands where they were reading.
 func (a *App) openFullStory(d *storyDetail) {
 	story := d.story.Peek()
 	if story.ID <= 0 {
 		return
 	}
 	path := "/story/" + strconv.Itoa(story.ID)
-	if history := a.router.History(); len(history) >= 2 && history[len(history)-2] == path {
-		a.router.Back()
-		return
+	if history := a.router.History(); len(history) >= 2 {
+		previous := history[len(history)-2]
+		if previous == path || strings.HasPrefix(previous, path+"?") {
+			a.router.Back()
+			return
+		}
 	}
 	a.stories[story.ID] = storyRoute{story: story, tab: d.tab}
+	if anchor := d.focusRootID; anchor > 0 {
+		path += "?comment=" + strconv.Itoa(anchor)
+	}
 	a.router.Push(path)
 }
 

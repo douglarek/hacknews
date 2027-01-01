@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 
 	"github.com/douglarek/hacknews/internal/hn"
@@ -352,6 +353,57 @@ func (s *threadStore) reveal(id int) bool {
 		}
 	}
 	return false
+}
+
+// showPath lays out a loaded branch without relying on its rows having
+// been mounted: items run from the top-level comment down to the target.
+// It expands each ancestor, shows the batch that holds the next step, and
+// reports false when the branch no longer matches the story's tree.
+func (s *threadStore) showPath(items []hn.Item) bool {
+	if s.closed || len(items) == 0 {
+		return false
+	}
+	rootIndex := slices.Index(s.roots, items[0].ID)
+	if rootIndex < 0 {
+		return false
+	}
+	for i := 1; i < len(items); i++ {
+		if items[i].Parent != items[i-1].ID {
+			return false
+		}
+	}
+	parent := 0
+	for i, it := range items {
+		if i > 0 {
+			ancestor := s.nodes[parent]
+			if ancestor == nil {
+				return false
+			}
+			kidIndex := slices.Index(ancestor.item.Kids, it.ID)
+			if kidIndex < 0 {
+				return false
+			}
+			ancestor.collapsed.Set(false)
+			ancestor.expanded.Set(true)
+			ancestor.shown = max(ancestor.shown, kidIndex+1)
+		}
+		n := s.node(it.ID, i, parent)
+		wasReady := n.status.Peek() == commentReady
+		n.item = it
+		n.blocks = hnhtml.Parse(it.Text)
+		n.loading = false
+		n.errMsg.Set("")
+		n.status.Set(commentReady)
+		if wasReady {
+			// A row already on screen rebuilt from the old item; let it
+			// follow the one the branch walk returned.
+			n.rev.Set(n.rev.Peek() + 1)
+		}
+		parent = it.ID
+	}
+	s.rootShown = max(s.rootShown, rootIndex+1)
+	s.sync()
+	return true
 }
 
 // revealUnder opens the branch below n that holds id.
