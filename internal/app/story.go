@@ -252,7 +252,9 @@ func (a *App) storyView(d *storyDetail) {
 		list.Scrollbars(false)
 		list.TrackScroll(d.scroll)
 		list.PullToRefresh(d.refreshing, func() { d.refresh() })
-		ui.AfterFrame(func() { d.followAnchor(list) })
+		if d.anchor > 0 || d.anchorTarget > 0 {
+			ui.AfterFrame(func() { d.followAnchor(list) })
+		}
 		ui.Watch(func() int {
 			target := d.jumpTo.Get()
 			if target == 0 {
